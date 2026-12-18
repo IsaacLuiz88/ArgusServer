@@ -8,7 +8,6 @@ import com.argus.server.bdmodel.StudentEntity;
 import com.argus.server.dto.SessionDTO;
 import com.argus.server.mapper.SessionMapper;
 import com.argus.server.service.ExamService;
-import com.argus.server.service.NameRules;
 import com.argus.server.service.SessionService;
 import com.argus.server.service.StudentService;
 
@@ -47,9 +46,6 @@ public class SessionController {
 
     @PostMapping("/start")
     public SessionDTO start(@RequestBody SessionDTO req) {
-        if (!NameRules.isValid(req.student()) || !NameRules.isValid(req.exam())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, NameRules.MESSAGE);
-        }
         StudentEntity student = studentService.findOrCreate(req.student());
         ExamEntity exam = examService.findOrCreate(req.exam());
 

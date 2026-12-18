@@ -22,8 +22,6 @@ public class EventService {
     private final ExamService examService;
     private final SessionService sessionService;
     private final ActivityService activityService;
-    private final LiveStateService liveState;
-    private final FrameRetentionService frames;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -36,17 +34,13 @@ public class EventService {
             StudentService studentService,
             ExamService examService,
             SessionService sessionService,
-            ActivityService activityService,
-            LiveStateService liveState,
-            FrameRetentionService frames
+            ActivityService activityService
     ) {
         this.eventRepository = eventRepository;
         this.studentService = studentService;
         this.examService = examService;
         this.sessionService = sessionService;
         this.activityService = activityService;
-        this.liveState = liveState;
-        this.frames = frames;
     }
 
     private void handlePluginScan(Event event) {
@@ -98,7 +92,6 @@ public class EventService {
      // 4. PREENCHIMENTO OBRIGATÓRIO (A ponte para o Dashboard)
         event.setSession(session.getSessionUuid());
         event.setIp(ip);
-        liveState.record(session.getSessionUuid(), event.getType(), event.getImage(), ip);
 
      // 5. Fluxo Específico: HEARTBEAT
         if ("heartbeat".equalsIgnoreCase(event.getType())) {
@@ -117,11 +110,6 @@ public class EventService {
         if (exam.getStartedAt() != null) {
             long examStartMillis = exam.getStartedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
             event.setExamStart(examStartMillis);}
-
-        // Frame fora do intervalo de gravação: segue ao vivo para o dashboard, sem ir ao banco
-        if ("vision_frame".equalsIgnoreCase(event.getType()) && !frames.shouldSave(session.getSessionUuid())) {
-            return true;
-        }
 
       //7. PERSISTÊNCIA NO BANCO (MySQL)
         EventEntity ent = new EventEntity();

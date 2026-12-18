@@ -13,7 +13,6 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import com.argus.server.model.Event;
 import com.argus.server.service.ActivityService;
-import com.argus.server.service.LiveStateService;
 import com.argus.server.service.SessionService;
 
 // Canal do plugin (Java puro / cliente desktop), separado do STOMP usado pelo
@@ -31,18 +30,15 @@ public class CommandSocketHandler extends TextWebSocketHandler {
     private final SessionService sessionService;
     private final ActivityService activityService;
     private final SimpMessagingTemplate messagingTemplate;
-    private final LiveStateService liveState;
 
     public CommandSocketHandler(
             SessionService sessionService,
             ActivityService activityService,
-            SimpMessagingTemplate messagingTemplate,
-            LiveStateService liveState
+            SimpMessagingTemplate messagingTemplate
     ) {
         this.sessionService = sessionService;
         this.activityService = activityService;
         this.messagingTemplate = messagingTemplate;
-        this.liveState = liveState;
     }
 
     @Override
@@ -109,7 +105,6 @@ public class CommandSocketHandler extends TextWebSocketHandler {
             event.setExam(session.getExam().getCode());
             event.setTimestamp(System.currentTimeMillis());
 
-            liveState.record(sessionUuid, event.getType(), null, null);
             activityService.touch(session, event);
             messagingTemplate.convertAndSend("/topic/events", event);
         }, () -> System.out.println("[WS-COMMAND] heartbeat ignorado - sessão não encontrada: " + sessionUuid));

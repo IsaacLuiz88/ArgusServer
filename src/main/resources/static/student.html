@@ -210,64 +210,10 @@
     const client = Stomp.over(socket);
     client.debug = null;
 
-    let pending = [];
-
     client.connect({}, function (frame) {
       client.subscribe('/topic/events', function (message) {
-        const event = JSON.parse(message.body);
-        if (pending) pending.push(event);
-        else handleEvent(event);
-      });
-      restoreState();
-    });
-
-    // Recupera histórico, status e último frame depois de abrir ou recarregar a página.
-    async function restoreState() {
-      try {
-        const response = await fetch('/api/dashboard/snapshot');
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        const state = (await response.json()).find(s => s.student === student && s.exam === exam);
-        if (state) restoreCard(state);
-      } catch (err) {
-        console.error('Não foi possível recuperar o estado anterior:', err);
-      }
-      const queued = pending;
-      pending = null;
-      queued.forEach(handleEvent);
-    }
-
-    function restoreCard(state) {
-      const since = age => age == null ? 0 : Date.now() - age;
-      lastPlugin = since(state.pluginAge);
-      lastHeartbeat = since(state.heartbeatAge);
-      lastVision = since(state.visionAge);
-      examStart = state.examStart;
-      studentStart = state.studentStart;
-      if (state.ip) document.getElementById('ipAddress').textContent = state.ip;
-      state.events.forEach(appendLog);
-      if (state.frame) {
-        const img = document.getElementById('vision-frame');
-        img.src = `data:image/jpeg;base64,${state.frame}`;
-        img.style.display = 'block';
-      }
-    }
-
-    function appendLog(event) {
-      const el = document.createElement('div');
-      const time = new Date(event.timestamp).toLocaleTimeString();
-      const actionOriginal = event.action || event.type || 'UNKNOWN';
-      const action = EVENTOS_PT[actionOriginal] || actionOriginal;
-
-      el.className = `evt ${getEventClass(event)}`;
-      el.innerHTML = `
-        <span class="evt-time">${time}</span>
-        <span class="evt-message">${esc(action)}</span>`;
-
-      document.getElementById('events').prepend(el);
-    }
-
-    function handleEvent(event) {
 		if (!sessionActive) return;
+        const event = JSON.parse(message.body);
 
 		if (event.type === 'EXAM' && event.action === 'STARTED') {
 		  if (event.exam === exam) {
@@ -351,7 +297,17 @@
 
         // 🔹 Adiciona evento ao log
         if (event.student === student && event.exam === exam) {
-          appendLog(event);
+          const el = document.createElement('div');
+          const time = new Date(event.timestamp).toLocaleTimeString();
+          const actionOriginal = event.action || event.type || 'UNKNOWN';
+          const action = EVENTOS_PT[actionOriginal] || actionOriginal;
+
+          el.className = `evt ${getEventClass(event)}`;
+          el.innerHTML = `
+            <span class="evt-time">${time}</span>
+            <span class="evt-message">${action}</span>`;
+
+          document.getElementById('events').prepend(el);
 
 		if (event.examStart && !examStart) {examStart = new Date(event.examStart).getTime();}
 
@@ -359,7 +315,8 @@
 
 		if (event.ip) {document.getElementById('ipAddress').textContent = event.ip;}
 	    }
-    }
+      });
+    });
 
 	function shutdownStudent() {
 	  if (!confirm(`Encerrar prova de ${student}?`)) return;
@@ -370,10 +327,6 @@
 	    .then(() => alert("Encerramento enviado"))
 	    .catch(err => console.error(err));
 	}
-
-    function esc(value) {
-      return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
 
     function getEventClass(event) {
       if (event.type === 'vision_frame') return 'event-vision-frame';

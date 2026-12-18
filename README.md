@@ -90,7 +90,6 @@ O **ArgusServer** é o backend central (Spring Boot) que recebe eventos comporta
 | `POST` | `/api/session/exam/start/{exam}` | Marca oficialmente o início da prova (botão "Iniciar Prova" do dashboard). |
 | `POST` | `/api/session/exam/close/{exam}` | Encerra a prova **definitivamente**: marca `endedAt`, finaliza (com shutdown via WebSocket) as sessões ainda ativas nela e passa a rejeitar sessões novas com esse código (botão "Encerrar prova definitivamente"). |
 | `POST` | `/api/event` | Recebe qualquer evento (comportamental ou visual). |
-| `GET` | `/api/dashboard/snapshot` | Estado atual das sessões ativas, usado pelos dashboards ao abrir ou recarregar. |
 | `POST` | `/api/command/shutdown/{student}` | Encerra a prova de um aluno remotamente. |
 | `POST` | `/api/command/shutdown-all` | Encerra a prova de todos os alunos ativos. |
 
@@ -221,9 +220,9 @@ O servidor sobe em `http://localhost:8080` e o dashboard fica em `http://localho
 - Por padrão os endpoints **não têm autenticação** (comportamento de laboratório local). Para uso online, ligue as camadas descritas em [Segurança](#segurança-opcional).
 - Os nomes de aluno e prova viram identificadores de sessão só com ASCII seguro, então espaço e acento não quebram a URL do WebSocket.
 - Plugin conectando (ou reconectando) numa sessão já encerrada recebe `shutdown` na hora.
-- **Frames da webcam:** `argus.frames.save-interval-seconds` limita a gravação a um frame por sessão a cada N segundos (local: 0, grava todos; `prod`: 60) e `argus.frames.retention-hours` apaga os antigos (padrão 24; 0 = nunca). O dashboard continua recebendo todos ao vivo e os demais eventos nunca são apagados. Variáveis no Render: `ARGUS_FRAME_INTERVAL_SECONDS` e `ARGUS_FRAME_RETENTION_HOURS`. Para provas grandes no Neon (0,5 GB), acompanhe o uso.
-- **Recarregar o dashboard** não perde os cards: `GET /api/dashboard/snapshot` devolve as sessões ativas (iniciadas nas últimas 12 h) com os 20 últimos eventos, status e último frame. Sessões já encerradas não voltam.
-- Ponto natural de extensão: relatórios pós-prova.
+- Frames da webcam (`vision_frame`) são gravados no banco sem limite de retenção: no plano gratuito do Neon (0,5 GB) isso enche rápido em provas longas.
+- O dashboard não guarda histórico: ao recarregar a página, ele começa vazio até chegarem novos eventos.
+- Ponto natural de extensão: limpeza de frames antigos, histórico ao recarregar o dashboard, relatórios pós-prova.
 
 ---
 

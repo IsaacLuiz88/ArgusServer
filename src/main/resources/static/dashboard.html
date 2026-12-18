@@ -290,53 +290,9 @@
     const users = {};
     const examStarts = {};
 
-    // Eventos ao vivo que chegarem antes da foto inicial ficam na fila.
-    let pending = [];
-
     client.connect({}, function () {
       client.subscribe('/topic/events', msg => {
         const event = JSON.parse(msg.body);
-        if (pending) pending.push(event);
-        else handleEvent(event);
-      });
-      restoreState();
-    });
-
-    // Remonta os cards depois de abrir ou recarregar a página.
-    async function restoreState() {
-      try {
-        const response = await fetch('/api/dashboard/snapshot');
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        (await response.json()).forEach(restoreCard);
-      } catch (err) {
-        console.error('Não foi possível recuperar o estado anterior:', err);
-      }
-      const queued = pending;
-      pending = null;
-      queued.forEach(handleEvent);
-    }
-
-    function restoreCard(state) {
-      if (state.examStart) examStarts[state.exam] = state.examStart;
-      const card = createUserCard(state);
-      users[state.session] = card;
-      dashboard.appendChild(card.element);
-
-      const since = age => age == null ? 0 : Date.now() - age;
-      card.lastPlugin = since(state.pluginAge);
-      card.lastHeartbeat = since(state.heartbeatAge);
-      card.lastVision = since(state.visionAge);
-
-      state.events.forEach(e => updateUserCard(card, e));
-
-      if (state.frame) {
-        const img = card.element.querySelector('.vision-frame');
-        img.src = `data:image/jpeg;base64,${state.frame}`;
-        img.style.display = 'block';
-      }
-    }
-
-    function handleEvent(event) {
         console.log("Evento recebido:", event);
 
         // 🔴 Sessão encerrada
@@ -406,11 +362,8 @@
         if (['heartbeat', 'plugin_scan', 'vision_frame'].includes(type)) { return; }
 
         updateUserCard(card, event);
-    }
-
-    function esc(value) {
-      return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    }
+      });
+    });
 
     function createUserCard(event) {
       const sessionKey = event.session || event.sessionUuid || "sem-sessao";
@@ -428,7 +381,7 @@
         <div class="header-info">
           <div class="user-name">
 			<a href="/student.html?student=${encodeURIComponent(event.student)}&exam=${encodeURIComponent(event.exam)}&session=${encodeURIComponent(sessionKey)}" target="_blank">  
-				${esc(event.student || 'Anônimo')}
+				${event.student || 'Anônimo'}
             </a>
           </div>
           <div class="indicator"></div>
@@ -438,9 +391,9 @@
 			<span class="vision-status offline">VISION</span>
 		  </div>
       </div>
-      <div class="exam-name">ID: ${esc(event.exam || 'Desconhecido')}</div>
+      <div class="exam-name">ID: ${event.exam || 'Desconhecido'}</div>
       <span class="status-type">ONLINE</span>
-	  <div class="ip-address">🌐 IP: <span class="ip-address">${esc(event.ip || '...')}</span></div>
+	  <div class="ip-address">🌐 IP: <span class="ip-address">${event.ip || '...'}</span></div>
 	  <div class="timers">
 	    <div class="global-timer">⏱ Prova: --:--</div>
 	    <div class="student-timer">👤 Aluno: --:--</div>
@@ -462,7 +415,7 @@
       shutdownBtn.onclick = () => {
         if (confirm(`Encerrar a prova de ${event.student}?`)) {
           //shutdownStudent(event.student);
-          fetch(`/api/command/shutdown/${encodeURIComponent(event.student)}`, { method: 'POST' });
+          fetch(`/api/command/shutdown/${event.student}`, { method: 'POST' });
         }
       };
 
