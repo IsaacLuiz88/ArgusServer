@@ -377,7 +377,7 @@
 
     function getEventClass(event) {
       if (event.type === 'vision_frame') return 'event-vision-frame';
-	  if (event.type === 'Insercao_Copia_Cola') return 'event-danger';
+	  if (event.type === 'Insercao_Copia_Cola' || event.type === 'plugin_suspect') return 'event-danger';
       switch (event.type) {
         case 'vision': return 'event-vision';
         case 'keyboard':
