@@ -5,6 +5,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
+import com.argus.server.service.ExamService;
 import com.argus.server.service.SessionService;
 
 @RestController
@@ -14,16 +15,19 @@ public class CommandController {
 	private final SimpMessagingTemplate ws;
     private final SessionService sessionService;
     private final CommandSocketHandler commandSocketHandler;
+    private final ExamService examService;
 
     @Autowired
     public CommandController(
             SimpMessagingTemplate ws,
             SessionService sessionService,
-            CommandSocketHandler commandSocketHandler
+            CommandSocketHandler commandSocketHandler,
+            ExamService examService
     ) {
         this.ws = ws;
         this.sessionService = sessionService;
         this.commandSocketHandler = commandSocketHandler;
+        this.examService = examService;
     }
 
     @PostMapping("/shutdown/{student}")
@@ -61,6 +65,11 @@ public class CommandController {
 
         // 2️⃣ encerra no banco
         sessions.forEach(s -> sessionService.end(s));
+
+        // as provas também terminam: grava o ended_at delas
+        examService.closeRunning(sessions.stream().map(s -> s.getExam().getCode()).toList())
+                .forEach(code -> ws.convertAndSend("/topic/events",
+                        Map.of("type", "EXAM", "action", "CLOSED", "exam", code)));
 
         // 3️⃣ notifica dashboard
         sessions.forEach(s -> {
