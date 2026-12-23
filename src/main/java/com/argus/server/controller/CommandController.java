@@ -1,5 +1,10 @@
 package com.argus.server.controller;
 
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.GetMapping;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -32,26 +37,43 @@ public class CommandController {
 
     @PostMapping("/shutdown/{student}")
     public String sendShutdown(@PathVariable String student) {
+        var session = sessionService.findActiveByStudentName(student)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Aluno sem sessão ativa."));
 
-    	 // 1️⃣ captura sessão ativa ANTES de encerrar
-        var activeSession = sessionService.findActiveByStudentName(student);
+        // encerra no banco (bloqueando o retorno) e só então avisa plugin e dashboard
+        sessionService.block(session);
+        commandSocketHandler.sendShutdown(session.getSessionUuid());
 
-        // 2️⃣ encerra sessão
-        sessionService.endByStudent(student);
-
-        // 3️⃣ envia comando ao plugin
-        activeSession.ifPresent(s -> commandSocketHandler.sendShutdown(s.getSessionUuid()));
-
-        // 3️⃣ evento oficial para dashboard + student
         ws.convertAndSend("/topic/events",
             Map.of(
-	    	     "type", "SESSION",
-	             "action", "ENDED",
-	             "student", student,
-	             "session", activeSession.map(s -> s.getSessionUuid()).orElse(""),
-	             "exam", activeSession.map(s -> s.getExam().getCode()).orElse("DESCONHECIDO")
-	         )
+                "type", "SESSION",
+                "action", "ENDED",
+                "student", session.getStudent().getName(),
+                "session", session.getSessionUuid(),
+                "exam", session.getExam().getCode(),
+                "blocked", true
+            )
         );
+        return "OK";
+    }
+
+    // Alunos encerrados pelo professor, em provas ainda abertas.
+    @GetMapping("/blocked")
+    public List<Map<String, String>> blocked() {
+        return sessionService.findBlocked().stream()
+                .filter(s -> !s.getExam().isClosed())
+                .map(s -> Map.of(
+                        "student", s.getStudent().getName(),
+                        "exam", s.getExam().getCode(),
+                        "session", s.getSessionUuid()))
+                .toList();
+    }
+
+    @PostMapping("/release/{student}/{exam}")
+    public String release(@PathVariable String student, @PathVariable String exam) {
+        if (!sessionService.release(student, exam)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não há bloqueio para este aluno nesta prova.");
+        }
         return "OK";
     }
 

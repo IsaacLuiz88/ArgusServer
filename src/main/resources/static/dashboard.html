@@ -241,6 +241,7 @@
     Encerrar prova definitivamente
   </button>
 
+  <div id="offline" style="display:none; background:#7a0000; color:#fff; padding:10px; margin-bottom:12px; border-radius:6px; font-weight:bold;">Sem conexão com o servidor. O que aparece abaixo está parado. Tentando reconectar...</div>
   <div id="dashboard" class="dashboard"></div>
 
   <script>
@@ -259,7 +260,8 @@
       "CTRL_V_COMMAND": "COPIAR/COLAR (Atalho/Menu)",
       "Inserção_de_Texto_Grande": "ALERTA: Bloco de texto inserido",
       "Digitacao_Anormalmente_Rapida": "ALERTA: digitação anormalmente rápida (possível automação)",
-      "Insercao_Copia_Cola": "SUSPEITA DE PLÁGIO"
+      "Insercao_Copia_Cola": "SUSPEITA DE PLÁGIO",
+      "IA_PLUGIN_DETECTED": "PLUGIN DE IA NO ECLIPSE"
     };
 
     function shutdownAll() {
@@ -278,13 +280,9 @@
       if (!confirm(`Encerrar a prova "${exam}" definitivamente? Nenhum aluno vai conseguir iniciar uma sessão nova nela depois disso.`)) return;
 
       fetch(`/api/session/exam/close/${encodeURIComponent(exam)}`, { method: 'POST' })
-        .then(r => alert(r.ok ? "Prova encerrada definitivamente" : "Não foi possível encerrar (HTTP " + r.status + ")"))
+        .then(r => alert(r.ok ? "Prova encerrada definitivamente" : r.status === 404 ? "Não existe prova com o código \"" + exam + "\". Nada foi encerrado." : "Não foi possível encerrar (HTTP " + r.status + ")"))
         .catch(err => console.error(err));
     }
-
-    const socket = new SockJS('/ws');
-    const client = Stomp.over(socket);
-    client.debug = null;
 
     const dashboard = document.getElementById('dashboard');
     const users = {};
@@ -293,14 +291,32 @@
     // Eventos ao vivo que chegarem antes da foto inicial ficam na fila.
     let pending = [];
 
-    client.connect({}, function () {
-      client.subscribe('/topic/events', msg => {
-        const event = JSON.parse(msg.body);
-        if (pending) pending.push(event);
-        else handleEvent(event);
+    let client;
+
+    // Reconecta sozinho: depois de o servidor reiniciar a página parava de atualizar sem avisar.
+    function connect() {
+      client = Stomp.over(new SockJS('/ws'));
+      client.debug = null;
+      let lost = false;
+      client.connect({}, function () {
+        document.getElementById('offline').style.display = 'none';
+        dashboard.innerHTML = '';
+        Object.keys(users).forEach(key => delete users[key]);
+        pending = [];
+        client.subscribe('/topic/events', msg => {
+          const event = JSON.parse(msg.body);
+          if (pending) pending.push(event);
+          else handleEvent(event);
+        });
+        restoreState();
+      }, function () {
+        if (lost) return;
+        lost = true;
+        document.getElementById('offline').style.display = 'block';
+        setTimeout(connect, 3000);
       });
-      restoreState();
-    });
+    }
+    connect();
 
     // Remonta os cards depois de abrir ou recarregar a página.
     async function restoreState() {
@@ -308,12 +324,23 @@
         const response = await fetch('/api/dashboard/snapshot');
         if (!response.ok) throw new Error('HTTP ' + response.status);
         (await response.json()).forEach(restoreCard);
+        const blocked = await fetch('/api/command/blocked');
+        if (blocked.ok) (await blocked.json()).forEach(restoreBlocked);
       } catch (err) {
         console.error('Não foi possível recuperar o estado anterior:', err);
       }
       const queued = pending;
       pending = null;
       queued.forEach(handleEvent);
+    }
+
+    // Cartão de quem foi encerrado pelo professor: é por ele que se libera o retorno.
+    function restoreBlocked(state) {
+      if (users[state.session]) return;
+      const card = createUserCard(state);
+      users[state.session] = card;
+      dashboard.appendChild(card.element);
+      markSessionEnded(state.session, true);
     }
 
     function restoreCard(state) {
@@ -327,6 +354,7 @@
       card.lastHeartbeat = since(state.heartbeatAge);
       card.lastVision = since(state.visionAge);
 
+      (state.alerts || []).forEach(e => updateUserCard(card, e));
       state.events.forEach(e => updateUserCard(card, e));
 
       if (state.frame) {
@@ -341,7 +369,7 @@
 
         // 🔴 Sessão encerrada
         if (event.type === 'SESSION' && event.action === 'ENDED') {
-		  markSessionEnded(event.session);
+		  markSessionEnded(event.session, event.blocked);
 		  return;
         }
 
@@ -445,6 +473,7 @@
 	    <div class="global-timer">⏱ Prova: --:--</div>
 	    <div class="student-timer">👤 Aluno: --:--</div>
 	  </div>
+      <div class="alerts"></div>
       <div class="event-log"></div>
 		<img class="vision-frame" style="display:none;" />`;
 
@@ -462,7 +491,9 @@
       shutdownBtn.onclick = () => {
         if (confirm(`Encerrar a prova de ${event.student}?`)) {
           //shutdownStudent(event.student);
-          fetch(`/api/command/shutdown/${encodeURIComponent(event.student)}`, { method: 'POST' });
+          fetch(`/api/command/shutdown/${encodeURIComponent(event.student)}`, { method: 'POST' })
+            .then(r => { if (!r.ok) alert("Não foi possível encerrar (HTTP " + r.status + ")"); })
+            .catch(() => alert("Sem conexão com o servidor"));
         }
       };
 
@@ -505,6 +536,18 @@
       if (ipEl && event.ip) {ipEl.textContent = event.ip;}
 
       const msg = `[${time}] ${action}`;
+
+      // alertas ficam fixos no topo, cada um uma vez, fora do limite de 20 linhas
+      if (event.type === 'plugin_suspect') {
+        const alerts = card.element.querySelector('.alerts');
+        if ([...alerts.children].some(a => a.dataset.action === actionOriginal)) return;
+        const pinned = document.createElement('span');
+        pinned.className = 'log-message log-error-neon';
+        pinned.dataset.action = actionOriginal;
+        pinned.textContent = msg;
+        alerts.appendChild(pinned);
+        return;
+      }
       const span = document.createElement('span');
       span.className = `log-message ${getMessageClass(event)}`;
       span.textContent = msg;
@@ -526,12 +569,10 @@
     }
 
     //Função que finaliza o card
-	  function markSessionEnded(session){
-		console.log("Encerrando session:", session);
+	  function markSessionEnded(session, blocked){
 		const card = document.querySelector(
 		  `[data-session="${session}"]:not([data-ended="true"])`
 		);
-		console.log("Card encontrado:", card);
       if (!card) return;
 
       card.dataset.ended = "true";
@@ -544,6 +585,27 @@
       const status = card.querySelector('.status-type');
       status.textContent = 'PROVA ENCERRADA';
       status.style.color = 'var(--color-red)';
+
+      if (blocked) addReleaseButton(card, status);
+    }
+
+    function addReleaseButton(card, status) {
+      const button = document.createElement('button');
+      button.textContent = 'Liberar retorno';
+      button.style.cssText = 'margin-top:10px; background:green; color:#fff; border:none; padding:8px; border-radius:6px; cursor:pointer;';
+      button.onclick = () => {
+        const { student, exam } = card.dataset;
+        if (!confirm(`Permitir que ${student} volte para a prova "${exam}"?`)) return;
+        fetch(`/api/command/release/${encodeURIComponent(student)}/${encodeURIComponent(exam)}`, { method: 'POST' })
+          .then(r => {
+            if (!r.ok) return alert("Não foi possível liberar (HTTP " + r.status + ")");
+            button.remove();
+            status.textContent = 'RETORNO LIBERADO';
+            status.style.color = 'var(--color-yellow)';
+          })
+          .catch(() => alert("Sem conexão com o servidor"));
+      };
+      card.appendChild(button);
     }
 
     function getColor(status) {

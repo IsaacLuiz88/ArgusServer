@@ -11,20 +11,16 @@ public interface SessionRepository extends JpaRepository<SessionEntity, Long> {
 
 	Optional<SessionEntity> findBySessionUuid(String uuid);
 
-    @Query("""
-        SELECT s FROM SessionEntity s
-        WHERE s.student = :student
-          AND s.exam = :exam
-          AND s.status = 'ACTIVE'
-    """)
-    Optional<SessionEntity> findActiveSession(StudentEntity student, ExamEntity exam);
+    // "First": se o banco já tiver sessões repetidas, vale a mais nova em vez de dar erro
+    Optional<SessionEntity> findFirstByStudentAndExamAndStatusOrderByIdDesc(StudentEntity student, ExamEntity exam, String status);
 
-    @Query("""
-    	    SELECT s FROM SessionEntity s
-    	    WHERE s.student.name = :student
-    	      AND s.status = 'ACTIVE'
-    	""")
-    	Optional<SessionEntity> findActiveByStudentName(String student);
+    Optional<SessionEntity> findFirstByStudentNameAndStatusOrderByIdDesc(String name, String status);
+
+    List<SessionEntity> findByStudentAndStatus(StudentEntity student, String status);
+
+    boolean existsByStudentAndExamAndBlockedTrue(StudentEntity student, ExamEntity exam);
+
+    List<SessionEntity> findByBlockedTrue();
 
     Optional<SessionEntity> findFirstByStatus(String status);
     

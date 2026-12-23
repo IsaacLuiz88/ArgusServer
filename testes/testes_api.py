@@ -63,6 +63,7 @@ check("texto grande demais não se perde em silêncio",
 
 # mesmo nome em mais de um lugar
 _, outra = start(ana, P2)
+check("entrar em outra prova encerra a sessão antiga", card(s_ana) is None and card(outra) is not None)
 code, _ = req("GET", "/api/session/active/" + quote(ana))
 check("aluno em duas provas: câmera ainda acha a sessão", code == 200, f"resposta {code}")
 code, _ = req("POST", "/api/command/shutdown/" + quote(ana))
@@ -75,10 +76,24 @@ check("encerrado sai do dashboard", card(s_caio) is None)
 _, volta = start(caio, P1)
 check("aluno encerrado pelo professor não consegue entrar de novo", volta is None,
       "ganhou sessão nova" if volta else "")
+check("login bloqueado responde 403", start(caio, P1)[0] == 403)
+check("aviso de encerramento do plugin ainda é aceito", event(caio, P1, s_caio, "PLUGIN_SHUTDOWN", "state")[0] == 200)
+blocked = json.loads(req("GET", "/api/command/blocked")[1])
+check("bloqueado aparece para o professor", any(b["student"] == caio for b in blocked))
+code, _ = req("POST", f"/api/command/release/{quote(caio)}/{quote(P1)}")
+check("professor libera o retorno", code == 200 and start(caio, P1)[0] == 200)
 code, _ = event(caio, P1, s_caio, "DEPOIS_DO_FIM")
 check("evento de sessão encerrada é recusado", code >= 400, f"resposta {code}")
 code, _ = req("POST", "/api/command/shutdown/TESTE_NaoExiste")
 check("encerrar aluno inexistente avisa o erro", code >= 400, f"resposta {code}")
+
+# alertas continuam no cartão depois de muitos eventos
+_, s_dudu = start(f"TESTE_Dudu_{RUN}", P1)
+event(f"TESTE_Dudu_{RUN}", P1, s_dudu, "FERRAMENTA ABERTA: Teste", "plugin_suspect")
+for i in range(25):
+    event(f"TESTE_Dudu_{RUN}", P1, s_dudu, f"E{i}")
+check("alerta não se perde depois de 25 eventos",
+      any(a["action"] == "FERRAMENTA ABERTA: Teste" for a in card(s_dudu).get("alerts", [])))
 
 # prova
 code, _ = req("POST", "/api/session/exam/close/" + P1)

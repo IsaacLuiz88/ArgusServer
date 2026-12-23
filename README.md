@@ -83,7 +83,7 @@ O **ArgusServer** é o backend central (Spring Boot) que recebe eventos comporta
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/api/session/start` | Registra (ou recupera) a sessão ativa de um aluno numa prova. Responde `409` se a prova já foi encerrada definitivamente. |
+| `POST` | `/api/session/start` | Registra (ou recupera) a sessão ativa de um aluno numa prova. Responde `409` se a prova já foi encerrada definitivamente e `403` se o professor encerrou aquele aluno e ainda não liberou o retorno. Um aluno tem uma sessão ativa por vez: entrar em outra prova encerra a anterior. |
 | `GET` | `/api/session/active` | Primeira sessão ativa do sistema (legado; não serve para salas com vários alunos — use a rota por aluno). |
 | `GET` | `/api/session/active/{student}` | Sessão ativa **de um aluno específico** — é o que o ArgusVision usa. |
 | `POST` | `/api/session/end/{student}` | Encerra a sessão ativa do aluno. |
@@ -91,7 +91,9 @@ O **ArgusServer** é o backend central (Spring Boot) que recebe eventos comporta
 | `POST` | `/api/session/exam/close/{exam}` | Encerra a prova **definitivamente**: marca `endedAt`, finaliza (com shutdown via WebSocket) as sessões ainda ativas nela e passa a rejeitar sessões novas com esse código (botão "Encerrar prova definitivamente"). |
 | `POST` | `/api/event` | Recebe qualquer evento (comportamental ou visual). |
 | `GET` | `/api/dashboard/snapshot` | Estado atual das sessões ativas, usado pelos dashboards ao abrir ou recarregar. |
-| `POST` | `/api/command/shutdown/{student}` | Encerra a prova de um aluno remotamente. |
+| `POST` | `/api/command/shutdown/{student}` | Encerra a prova de um aluno remotamente e bloqueia o retorno dele (`404` sem sessão ativa). |
+| `GET` | `/api/command/blocked` | Alunos encerrados pelo professor, em provas ainda abertas. |
+| `POST` | `/api/command/release/{student}/{exam}` | Libera o retorno do aluno (botão "Liberar retorno"). |
 | `POST` | `/api/command/shutdown-all` | Encerra a prova de todos os alunos ativos. |
 
 **Exemplo de payload de evento:**

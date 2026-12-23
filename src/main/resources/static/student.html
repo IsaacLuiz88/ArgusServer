@@ -168,7 +168,11 @@
       </div>
 
       <!-- LOG -->
-      <div id="events" style="flex:1;"></div>
+      <div style="flex:1;">
+        <div id="offline" style="display:none; background:#7a0000; color:#fff; padding:10px; margin-bottom:12px; border-radius:6px; font-weight:bold;">Sem conexão com o servidor. O que aparece abaixo está parado. Tentando reconectar...</div>
+        <div id="alerts"></div>
+        <div id="events"></div>
+      </div>
 
     </div>
   </div>
@@ -189,7 +193,8 @@
 	  "CTRL_V_COMMAND": "COPIAR/COLAR (Atalho/Menu)",
       "Inserção_de_Texto_Grande": "ALERTA: Bloco de texto inserido",
       "Digitacao_Anormalmente_Rapida": "ALERTA: digitação anormalmente rápida (possível automação)",
-      "Insercao_Copia_Cola": "SUSPEITA DE PLÁGIO"
+      "Insercao_Copia_Cola": "SUSPEITA DE PLÁGIO",
+      "IA_PLUGIN_DETECTED": "PLUGIN DE IA NO ECLIPSE"
     };
 
 	const urlParams = new URLSearchParams(window.location.search);
@@ -206,20 +211,33 @@
     let lastHeartbeat = Date.now();
     let lastVision = Date.now();
 
-    const socket = new SockJS('/ws');
-    const client = Stomp.over(socket);
-    client.debug = null;
-
+    let client;
     let pending = [];
 
-    client.connect({}, function (frame) {
-      client.subscribe('/topic/events', function (message) {
-        const event = JSON.parse(message.body);
-        if (pending) pending.push(event);
-        else handleEvent(event);
+    // Reconecta sozinho se o servidor cair ou reiniciar.
+    function connect() {
+      client = Stomp.over(new SockJS('/ws'));
+      client.debug = null;
+      let lost = false;
+      client.connect({}, function () {
+        document.getElementById('offline').style.display = 'none';
+        document.getElementById('events').innerHTML = '';
+        document.getElementById('alerts').innerHTML = '';
+        pending = [];
+        client.subscribe('/topic/events', function (message) {
+          const event = JSON.parse(message.body);
+          if (pending) pending.push(event);
+          else handleEvent(event);
+        });
+        restoreState();
+      }, function () {
+        if (lost || !sessionActive) return;
+        lost = true;
+        document.getElementById('offline').style.display = 'block';
+        setTimeout(connect, 3000);
       });
-      restoreState();
-    });
+    }
+    connect();
 
     // Recupera histórico, status e último frame depois de abrir ou recarregar a página.
     async function restoreState() {
@@ -244,6 +262,7 @@
       examStart = state.examStart;
       studentStart = state.studentStart;
       if (state.ip) document.getElementById('ipAddress').textContent = state.ip;
+      (state.alerts || []).forEach(appendLog);
       state.events.forEach(appendLog);
       if (state.frame) {
         const img = document.getElementById('vision-frame');
@@ -263,6 +282,13 @@
         <span class="evt-time">${time}</span>
         <span class="evt-message">${esc(action)}</span>`;
 
+      if (event.type === 'plugin_suspect') { // fixo no topo, uma vez cada
+        const alerts = document.getElementById('alerts');
+        if ([...alerts.children].some(a => a.dataset.action === actionOriginal)) return;
+        el.dataset.action = actionOriginal;
+        alerts.appendChild(el);
+        return;
+      }
       document.getElementById('events').prepend(el);
     }
 
@@ -367,7 +393,7 @@
 	  fetch(`/api/command/shutdown/${encodeURIComponent(student)}`, {
 	    method: 'POST'
 	  })
-	    .then(() => alert("Encerramento enviado"))
+	    .then(r => alert(r.ok ? "Encerramento enviado" : "Não foi possível encerrar (HTTP " + r.status + ")"))
 	    .catch(err => console.error(err));
 	}
 

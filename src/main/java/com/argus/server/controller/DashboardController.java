@@ -71,6 +71,16 @@ public class DashboardController {
 			Collections.reverse(history); // do mais antigo para o mais novo
 			card.put("events", history);
 
+			// alertas não entram no limite dos 20 eventos: ficam fixos no cartão
+			List<Event> alerts = new ArrayList<>();
+			for (EventEntity e : events.findBySessionAndTypeOrderByReceivedAtAsc(s, "plugin_suspect")) {
+				Event parsed = parse(e.getRaw());
+				if (parsed == null) continue;
+				parsed.setPlugins(null); // a lista de plugins é grande e o cartão não usa
+				alerts.add(parsed);
+			}
+			card.put("alerts", alerts);
+
 			String ip = live == null ? null : live.ip;
 			if (ip == null && !history.isEmpty()) ip = history.get(history.size() - 1).getIp();
 			card.put("ip", ip);

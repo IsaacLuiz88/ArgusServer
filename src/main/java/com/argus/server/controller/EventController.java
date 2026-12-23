@@ -1,5 +1,6 @@
 package com.argus.server.controller;
 
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
 import com.argus.server.model.Event;
@@ -33,6 +34,8 @@ public class EventController {
 	        }
 
 			return "OK";
+		} catch (ResponseStatusException e) {
+			throw e;
 		} catch (Exception e) {
 			throw new RuntimeException("Erro ao processar evento", e);
 		}

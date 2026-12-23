@@ -51,6 +51,9 @@ public class SessionEntity {
 
     private String ipAddress;
 
+    // encerrada pelo professor: o aluno só volta a esta prova depois de liberado
+    private Boolean blocked;
+
 	public Long getId() {return id;}
 	public void setId(Long id) {this.id = id;}
 
@@ -71,6 +74,9 @@ public class SessionEntity {
 
 	public String getStatus() {return status;}
 	public void setStatus(String status) {this.status = status;}
+
+	public boolean isBlocked() {return Boolean.TRUE.equals(blocked);}
+	public void setBlocked(boolean blocked) {this.blocked = blocked;}
 
 	public String getIpAddress() {return ipAddress;}
 	public void setIpAddress(String ipAddress) {this.ipAddress = ipAddress;}

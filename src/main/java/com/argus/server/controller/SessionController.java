@@ -31,6 +31,9 @@ public class SessionController {
     private final SimpMessagingTemplate ws;
     private final CommandSocketHandler commandSocketHandler;
 
+    // um login de cada vez: dois ao mesmo tempo criavam aluno, prova ou sessão em duplicidade
+    private final Object loginLock = new Object();
+
     public SessionController(
             StudentService studentService,
             ExamService examService,
@@ -50,17 +53,39 @@ public class SessionController {
         if (!NameRules.isValid(req.student()) || !NameRules.isValid(req.exam())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, NameRules.MESSAGE);
         }
-        StudentEntity student = studentService.findOrCreate(req.student());
-        ExamEntity exam = examService.findOrCreate(req.exam());
+        SessionEntity s;
+        synchronized (loginLock) {
+            StudentEntity student = studentService.findOrCreate(req.student());
+            ExamEntity exam = examService.findOrCreate(req.exam());
 
-        if (exam.isClosed()) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Esta prova já foi encerrada e não aceita novas sessões."
-            );
+            if (exam.isClosed()) {
+                throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Esta prova já foi encerrada e não aceita novas sessões."
+                );
+            }
+            if (sessionService.isBlocked(student, exam)) {
+                throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "O professor encerrou a prova deste aluno. É preciso liberar o retorno."
+                );
+            }
+
+            // um aluno tem uma sessão ativa por vez
+            for (SessionEntity old : sessionService.findActiveInOtherExams(student, exam)) {
+                sessionService.end(old);
+                commandSocketHandler.sendShutdown(old.getSessionUuid());
+                ws.convertAndSend("/topic/events", Map.of(
+                    "type", "SESSION",
+                    "action", "ENDED",
+                    "student", old.getStudent().getName(),
+                    "exam", old.getExam().getCode(),
+                    "session", old.getSessionUuid()
+                ));
+            }
+
+            s = sessionService.findOrCreate(student, exam);
         }
-
-        SessionEntity s = sessionService.findOrCreate(student, exam);
 
         Map<String, Object> startedPayload = new HashMap<>();
         startedPayload.put("type", "SESSION");
@@ -173,6 +198,10 @@ public class SessionController {
     // qualquer tentativa futura de reabrir uma sessão nela (ver método start acima).
     @PostMapping("/exam/close/{exam}")
     public void closeExam(@PathVariable String exam) {
+        // um código digitado errado criava uma prova nova já fechada e mostrava "sucesso"
+        if (examService.findByCode(exam).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não existe prova com este código.");
+        }
         examService.closeExam(exam);
 
         List<SessionEntity> sessions = sessionService.findAllActive().stream()

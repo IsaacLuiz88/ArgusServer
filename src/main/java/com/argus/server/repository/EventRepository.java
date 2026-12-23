@@ -18,6 +18,8 @@ public interface EventRepository extends JpaRepository<EventEntity, Long> {
 
     List<EventEntity> findTop20BySessionAndTypeNotInOrderByReceivedAtDesc(SessionEntity session, Collection<String> types);
 
+    List<EventEntity> findBySessionAndTypeOrderByReceivedAtAsc(SessionEntity session, String type);
+
     Optional<EventEntity> findFirstBySessionAndTypeOrderByReceivedAtDesc(SessionEntity session, String type);
 
     @Modifying

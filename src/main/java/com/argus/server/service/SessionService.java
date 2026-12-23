@@ -53,7 +53,7 @@ public class SessionService {
 	}
 
 	public SessionEntity findOrCreate(StudentEntity student, ExamEntity exam) {
-		return repo.findActiveSession(student, exam)
+		return findActiveSession(student, exam)
                 .orElseGet(() -> create(student, exam));
 	}
 
@@ -76,11 +76,11 @@ public class SessionService {
 	}
 
 	public Optional<SessionEntity> findActiveByStudentName(String student) {
-		return repo.findActiveByStudentName(student);
+		return repo.findFirstByStudentNameAndStatusOrderByIdDesc(student, "ACTIVE");
 	}
 
 	public void endByStudent(String student) {
-		repo.findActiveByStudentName(student).ifPresent(this::end);
+		findActiveByStudentName(student).ifPresent(this::end);
 	}
 
 	public List<SessionEntity> findAllActive() {
@@ -88,6 +88,37 @@ public class SessionService {
 	}
 
 	public Optional<SessionEntity> findActiveSession(StudentEntity student, ExamEntity exam) {
-	    return repo.findActiveSession(student, exam);
+	    return repo.findFirstByStudentAndExamAndStatusOrderByIdDesc(student, exam, "ACTIVE");
+	}
+
+	// Sessões ativas do aluno em OUTRAS provas (ficaram abertas, p. ex. Eclipse fechado sem encerrar).
+	public List<SessionEntity> findActiveInOtherExams(StudentEntity student, ExamEntity exam) {
+		return repo.findByStudentAndStatus(student, "ACTIVE").stream()
+				.filter(s -> !s.getExam().getId().equals(exam.getId()))
+				.toList();
+	}
+
+	// Encerramento pelo professor: além de finalizar, impede o aluno de voltar sozinho.
+	public void block(SessionEntity session) {
+		session.setBlocked(true);
+		end(session);
+	}
+
+	public boolean isBlocked(StudentEntity student, ExamEntity exam) {
+		return repo.existsByStudentAndExamAndBlockedTrue(student, exam);
+	}
+
+	public List<SessionEntity> findBlocked() {
+		return repo.findByBlockedTrue();
+	}
+
+	public boolean release(String student, String exam) {
+		List<SessionEntity> blocked = repo.findByBlockedTrue().stream()
+				.filter(s -> s.getStudent().getName().equalsIgnoreCase(student)
+						&& s.getExam().getCode().equalsIgnoreCase(exam))
+				.toList();
+		blocked.forEach(s -> s.setBlocked(false));
+		repo.saveAll(blocked);
+		return !blocked.isEmpty();
 	}
 }

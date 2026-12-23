@@ -1,5 +1,7 @@
 package com.argus.server.service;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import com.argus.server.model.Event;
@@ -71,14 +73,19 @@ public class EventService {
 
     public boolean handleIncomingEvent(Event event, String ip) throws Exception {
     	try{
+    	// cabe na coluna do banco? antes o evento se perdia e a resposta era "OK"
+    	if (tooLong(event.getType()) || tooLong(event.getAction())) {
+    		throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo ou ação do evento grande demais.");
+    	}
+
     	// 1. Busque o aluno e a prova primeiro
     	StudentEntity student = studentService.findByName(event.getStudent())
-        	    .orElseThrow(() -> new IllegalStateException("Aluno não cadastrado no sistema"));
+    			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Aluno não cadastrado."));
 
         ExamEntity exam = examService.findByCode(event.getExam())
-        	    .orElseThrow(() -> new IllegalStateException("Prova não cadastrada ou não existe"));
+        		.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Prova não cadastrada."));
 
-     // 2. Busque a sessão ativa
+        // 2. Busque a sessão ativa
         SessionEntity session = null;
         if (event.getSession() != null && !event.getSession().isBlank()) {
             session = sessionService.findByUuid(event.getSession()).orElse(null);
@@ -86,13 +93,17 @@ public class EventService {
         if (session == null) {
             session = sessionService.findActiveSession(student, exam).orElse(null);
         }
-        //SessionEntity session = sessionService.findActiveSession(student, exam).orElse(null);
 
-        // 3. Validação: Se não tem sessão, ignoramos (especialmente heartbeats)
+        // 3. Validação: a sessão precisa existir, ser deste aluno e desta prova e estar ativa
         if (session == null) {
-            if ("heartbeat".equalsIgnoreCase(event.getType())) return false;
-            System.out.println("[EVENT] Ignorado - Sem sessão ativa para: " + event.getStudent());
-            return false;
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sem sessão ativa.");
+        }
+        if (!session.getStudent().getId().equals(student.getId()) || !session.getExam().getId().equals(exam.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A sessão não é deste aluno.");
+        }
+        // o aviso de encerramento do plugin chega depois de a sessão ter sido finalizada
+        if (!"ACTIVE".equals(session.getStatus()) && !"PLUGIN_SHUTDOWN".equals(event.getAction())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sessão encerrada.");
         }
 
      // 4. PREENCHIMENTO OBRIGATÓRIO (A ponte para o Dashboard)
@@ -143,6 +154,8 @@ public class EventService {
         
         saveEventToLog(event, student.getName(), exam.getCode());
         return true;
+    	} catch (ResponseStatusException e) {
+            throw e;
     	} catch (Exception e) {
             e.printStackTrace(); // Isso vai mostrar o erro real no console do Eclipse/IntelliJ
             return false;
@@ -198,6 +211,10 @@ public class EventService {
 //        // 8️⃣ Log físico para auditoria
 //        saveEventToLog(event, student.getName(), exam.getCode());
 //        return true;
+    }
+
+    private static boolean tooLong(String value) {
+        return value != null && value.length() > 255;
     }
 
     // Aluno e prova vêm do cliente: viram parte do caminho do arquivo, então só
