@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argus — Documentação do sistema</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1c1b22; --muted:#5d5a6b; --line:#dcd9e6; --card:#f6f5fa; --accent:#6b2fb3; --code:#efedf6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14121a; --fg:#e8e6f0; --muted:#a29eb3; --line:#312d3f; --card:#1c1926; --accent:#b98cff; --code:#241f31; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:32px 20px 80px; }
+  h1 { color:var(--accent); margin:0 0 4px; font-size:2rem; }
+  h2 { margin:44px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--line); color:var(--accent); }
+  h3 { margin:28px 0 8px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  nav { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 20px; }
+  nav a { color:var(--accent); text-decoration:none; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; display:block; overflow-x:auto; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--card); }
+  code { background:var(--code); padding:1px 5px; border-radius:4px; font-size:.92em; overflow-wrap:anywhere; }
+  pre { background:var(--code); padding:12px 14px; border-radius:8px; overflow-x:auto; }
+  pre code { padding:0; background:none; overflow-wrap:normal; }
+  .fluxo { display:flex; flex-wrap:wrap; gap:12px; align-items:stretch; margin:16px 0; }
+  .box { flex:1 1 220px; background:var(--card); border:1px solid var(--line); border-top:4px solid var(--accent); border-radius:8px; padding:12px; }
+  .box b { display:block; }
+  .box span { color:var(--muted); font-size:.92rem; }
+  .nota { border-left:4px solid var(--accent); background:var(--card); padding:10px 14px; margin:14px 0; }
+  @media print { nav { display:none; } h2 { break-after:avoid; } tr, .box, pre { break-inside:avoid; } table { display:table; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Argus</h1>
+<p class="sub">Monitoramento de provas práticas de programação no Eclipse · Trabalho de Conclusão de Curso<br>
+Descreve a versão <b>11.12</b> (branch <code>fase-11.12</code> no GitHub), em 25/12/2026.</p>
+
+<nav>
+  <ol>
+    <li><a href="#geral">Visão geral</a></li>
+    <li><a href="#plugin">Plugin Argus</a></li>
+    <li><a href="#server">ArgusServer</a></li>
+    <li><a href="#painel">Painel do professor</a></li>
+    <li><a href="#vision">ArgusVision</a></li>
+    <li><a href="#banco">Banco de dados</a></li>
+    <li><a href="#prova">Como acontece uma prova</a></li>
+    <li><a href="#rodar">Passo a passo para rodar</a></li>
+    <li><a href="#testes">O que foi testado</a></li>
+    <li><a href="#limites">Limitações e próximos passos</a></li>
+  </ol>
+</nav>
+
+<h2 id="geral">1. Visão geral</h2>
+<p>O Argus ajuda o professor a acompanhar uma prova de programação feita no computador. Ele <b>registra o que acontece</b> (no Eclipse, no computador e, quando ligado, diante da webcam) e <b>mostra ao vivo</b> em um painel no navegador. O sistema aponta indícios; <b>quem decide se houve irregularidade é o professor</b>.</p>
+
+<div class="fluxo">
+  <div class="box"><b>Plugin Argus</b><span>Dentro do Eclipse do aluno. Observa teclado, foco, janelas e ferramentas.</span></div>
+  <div class="box"><b>ArgusVision</b><span>No computador do aluno. Observa a posição do rosto pela webcam.</span></div>
+  <div class="box"><b>ArgusServer</b><span>Recebe tudo, confere, guarda no banco e repassa ao painel.</span></div>
+  <div class="box"><b>Painel web</b><span>No navegador do professor. Acompanha, encerra e libera alunos.</span></div>
+</div>
+
+<pre><code>Plugin Argus ──HTTP (eventos) + WebSocket (heartbeat e comandos)──┐
+                                                                  ├──&gt; ArgusServer ──&gt; MySQL / PostgreSQL
+ArgusVision ───HTTP (posição do rosto e imagens)──────────────────┘         │
+                                                                            └──WebSocket──&gt; Painel do professor</code></pre>
+
+<table>
+  <tr><th>Parte</th><th>Tecnologia</th><th>Onde roda</th></tr>
+  <tr><td>Plugin Argus</td><td>Java 21, Eclipse PDE (SWT/JFace)</td><td>Computador do aluno</td></tr>
+  <tr><td>ArgusServer</td><td>Java 17, Spring Boot 3.3.2, JPA, STOMP</td><td>Computador do professor (hoje) ou hospedagem (planejado)</td></tr>
+  <tr><td>Painel web</td><td>HTML e JavaScript, servidos pelo ArgusServer</td><td>Navegador</td></tr>
+  <tr><td>ArgusVision</td><td>Java 17, OpenCV 4.12</td><td>Computador do aluno</td></tr>
+  <tr><td>Banco</td><td>MySQL/MariaDB local; PostgreSQL no perfil <code>prod</code></td><td>Junto do servidor</td></tr>
+</table>
+
+<h2 id="plugin">2. Plugin Argus</h2>
+<p><b>Papel:</b> ser os olhos do sistema dentro do ambiente da prova. É a única parte com que o aluno interage.</p>
+
+<h3>O que ele deve realizar</h3>
+<table>
+  <tr><th>Função</th><th>Como funciona</th></tr>
+  <tr><td>Identificar o aluno</td><td>Pede o nome (ou matrícula) e o nome da prova. Aceita letras, números, espaço e <code>. ' _ -</code>, até 80 caracteres.</td></tr>
+  <tr><td>Registrar a sessão</td><td>Só começa a monitorar depois que o servidor aceita. Se a prova foi encerrada, se o aluno foi bloqueado ou se o servidor não responde (até 90 s de espera), mostra o motivo.</td></tr>
+  <tr><td>Copiar, colar e recortar</td><td>Registra Ctrl+C, Ctrl+V e Ctrl+X. Colagem de 50 caracteres ou mais gera alerta de texto grande.</td></tr>
+  <tr><td>Digitação anormal</td><td>50 ou mais teclas de texto em cerca de meio segundo geram alerta de possível automação.</td></tr>
+  <tr><td>Saída do Eclipse</td><td>Registra saída e volta só quando nenhuma janela do Eclipse está ativa; abrir um diálogo do próprio Eclipse não conta.</td></tr>
+  <tr><td>Inatividade</td><td>3 minutos sem teclado.</td></tr>
+  <tr><td>Instalar ou atualizar</td><td>Fecha janelas de Marketplace, instalação e atualização, avisa o aluno e registra a tentativa.</td></tr>
+  <tr><td>Plugins do Eclipse</td><td>Envia a lista no início e novamente se ela mudar (verifica a cada 30 s).</td></tr>
+  <tr><td>Ferramentas no computador</td><td>Procura programas abertos (a cada 30 s) e instalados (no início): ChatGPT, Claude, Copilot, Cursor, Ollama, AnyDesk, Discord, WhatsApp, entre outros. A lista pode ser trocada em <code>tools.watch</code>. O aluno não é avisado.</td></tr>
+  <tr><td>Sinal de vida</td><td>Heartbeat pelo WebSocket, que também reconecta se a conexão cair.</td></tr>
+  <tr><td>Obedecer ao encerramento</td><td>Ao receber o comando do professor, para de monitorar e fecha o Eclipse (que ainda pergunta sobre arquivos não salvos).</td></tr>
+  <tr><td>Iniciar a câmera</td><td>Pode abrir o ArgusVision após o login (<code>argusvision.enabled</code>, hoje desligado).</td></tr>
+</table>
+<p>O JSON enviado é montado dentro do próprio plugin, com escape de caracteres especiais, sem depender de bibliotecas externas para isso.</p>
+
+<h2 id="server">3. ArgusServer</h2>
+<p><b>Papel:</b> ser o ponto central e a autoridade do sistema. Plugin e câmera só enviam; é o servidor que decide o que é válido.</p>
+
+<h3>Responsabilidades</h3>
+<ul>
+  <li>Criar e encerrar <b>sessões</b> (um aluno em uma prova).</li>
+  <li>Manter <b>uma sessão ativa por aluno</b>: entrar em outra prova encerra a anterior.</li>
+  <li>Impedir que o aluno encerrado pelo professor <b>volte sem liberação</b>.</li>
+  <li>Recusar eventos inválidos: aluno ou prova inexistente, sessão de outra pessoa, sessão encerrada ou texto grande demais.</li>
+  <li>Marcar como suspeita a lista de plugins que contenha nomes de assistentes de IA (Copilot, Tabnine, Codeium, Amazon Q, ChatGPT/OpenAI, Blackbox).</li>
+  <li>Guardar o histórico e repassar os eventos ao painel em tempo real.</li>
+  <li>Controlar o armazenamento das imagens da webcam (guarda por 24 h por padrão).</li>
+  <li>Opcionalmente, exigir chave do computador do aluno e login do professor.</li>
+</ul>
+
+<h3>Rotas principais</h3>
+<table>
+  <tr><th>Rota</th><th>Para quê</th></tr>
+  <tr><td><code>POST /api/session/start</code></td><td>Login do aluno. <code>409</code> prova encerrada; <code>403</code> aluno bloqueado.</td></tr>
+  <tr><td><code>GET /api/session/active/{aluno}</code></td><td>Usada pela câmera para achar a sessão.</td></tr>
+  <tr><td><code>POST /api/event</code></td><td>Recebe eventos do plugin e da câmera.</td></tr>
+  <tr><td><code>GET /api/dashboard/snapshot</code></td><td>Situação atual, para o painel se remontar.</td></tr>
+  <tr><td><code>POST /api/session/exam/start/{prova}</code></td><td>Marca o início da prova.</td></tr>
+  <tr><td><code>POST /api/session/exam/close/{prova}</code></td><td>Encerra a prova definitivamente.</td></tr>
+  <tr><td><code>POST /api/command/shutdown/{aluno}</code></td><td>Encerra e bloqueia um aluno.</td></tr>
+  <tr><td><code>POST /api/command/release/{aluno}/{prova}</code></td><td>Libera o retorno.</td></tr>
+  <tr><td><code>GET /api/command/blocked</code></td><td>Lista os bloqueados.</td></tr>
+  <tr><td><code>POST /api/command/shutdown-all</code></td><td>Encerra todos.</td></tr>
+  <tr><td><code>/ws</code> e <code>/ws-command/{sessão}</code></td><td>Tempo real do painel e canal de comandos do plugin.</td></tr>
+</table>
+
+<h2 id="painel">4. Painel do professor</h2>
+<p><b>Papel:</b> transformar os registros em algo que o professor acompanhe durante a prova. Fica em <code>/dashboard.html</code>; clicar no nome do aluno abre a visão individual (<code>/student.html</code>).</p>
+<ul>
+  <li>Um cartão por aluno, com prova, IP, cronômetros, eventos recentes e imagem da câmera.</li>
+  <li><b>Alertas fixos</b> no topo do cartão, que não saem da tela com o passar dos eventos.</li>
+  <li>Botões: <b>Iniciar Prova</b>, <b>Encerrar Prova</b> (um aluno), <b>Liberar retorno</b>, <b>Encerrar todas as provas</b> e <b>Encerrar prova definitivamente</b>.</li>
+  <li>Aviso de <b>sem conexão</b>, com reconexão automática.</li>
+</ul>
+<table>
+  <tr><th>Indicador</th><th>Verde</th><th>Amarelo</th><th>Vermelho</th></tr>
+  <tr><td>PLUGIN</td><td>Com atividade recente</td><td>Vivo, sem atividade há 1 min</td><td>Sem sinal há 15 s</td></tr>
+  <tr><td>VISION</td><td>Imagens chegando</td><td>Sem imagem há 10 s</td><td>Sem imagem há 20 s ou desligada</td></tr>
+</table>
+
+<h2 id="vision">5. ArgusVision</h2>
+<p><b>Papel:</b> observar o que acontece diante da tela. Roda sem janela, em segundo plano.</p>
+<ul>
+  <li>Descobre o aluno pelo argumento recebido do plugin ou pelo arquivo <code>~/ArgusLogs/current_session.properties</code>.</li>
+  <li>Classifica o rosto: centro, esquerda, direita, cima, baixo ou sem rosto, só depois de a posição se estabilizar.</li>
+  <li>Envia uma imagem por segundo ao servidor.</li>
+  <li>A cada 3 s confere se a sessão continua ativa; se não, encerra-se.</li>
+  <li>Permite apenas uma instância por computador.</li>
+</ul>
+
+<h2 id="banco">6. Banco de dados</h2>
+<table>
+  <tr><th>Tabela</th><th>Guarda</th></tr>
+  <tr><td><code>students</code></td><td>Alunos, identificados pelo nome.</td></tr>
+  <tr><td><code>exams</code></td><td>Provas: código, início e encerramento.</td></tr>
+  <tr><td><code>sessions</code></td><td>Aluno em uma prova: situação (<code>ACTIVE</code>/<code>FINISHED</code>), início, fim e bloqueio.</td></tr>
+  <tr><td><code>events</code></td><td>Cada registro recebido, com o JSON original.</td></tr>
+  <tr><td><code>session_activity</code></td><td>Última atividade de cada sessão.</td></tr>
+</table>
+<p>As tabelas são criadas e atualizadas pelo próprio servidor. O Redis é opcional: se não estiver disponível, o sistema funciona normalmente.</p>
+
+<h2 id="prova">7. Como acontece uma prova</h2>
+<ol>
+  <li>O professor liga o banco e o servidor e abre o painel.</li>
+  <li>Clica em <b>Iniciar Prova</b> e define o código (ex.: <code>poo-un2</code>).</li>
+  <li>Cada aluno ativa o plugin e informa o nome e <b>exatamente o mesmo código</b>.</li>
+  <li>Os cartões aparecem no painel e são atualizados durante a prova.</li>
+  <li>Quem termina é encerrado pelo botão do cartão. Fechar o Eclipse <b>não</b> encerra a sessão.</li>
+  <li>Se um encerramento foi por engano, o professor usa <b>Liberar retorno</b>.</li>
+  <li>Ao final, <b>Encerrar prova definitivamente</b>: o código não aceita mais ninguém.</li>
+</ol>
+
+<h2 id="rodar">8. Passo a passo para rodar</h2>
+
+<h3>8.1 O que instalar</h3>
+<ul>
+  <li>JDK 21 (serve para o plugin e para o servidor).</li>
+  <li>Maven 3.9.</li>
+  <li>Eclipse IDE 2025-09 com o ambiente de desenvolvimento de plugins (PDE).</li>
+  <li>XAMPP (MariaDB/MySQL) configurado na porta <b>3307</b>.</li>
+  <li>Para a câmera: OpenCV 4.12 e uma webcam.</li>
+</ul>
+
+<h3>8.2 Banco de dados</h3>
+<ol>
+  <li>No painel do XAMPP, clique em <b>Start</b> no MySQL.</li>
+  <li>Só na primeira vez, crie o banco:
+    <pre><code>CREATE DATABASE argus_db CHARACTER SET utf8mb4;</code></pre></li>
+</ol>
+<p>Usuário <code>root</code> sem senha é o padrão local. Para mudar, edite <code>ArgusServer/src/main/resources/application.properties</code>.</p>
+
+<h3>8.3 Servidor</h3>
+<p>Em um terminal próprio (se for iniciado pelo mesmo Eclipse do plugin, ele fecha junto quando o aluno é encerrado):</p>
+<pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.12 MySQL\ArgusServer\pom.xml" spring-boot:run</code></pre>
+<p>Quando aparecer <i>Argus Server iniciado</i>, abra <code>http://localhost:8080/dashboard.html</code>.</p>
+
+<h3>8.4 Plugin</h3>
+<ol>
+  <li>No Eclipse, abra o projeto <code>Argus</code>, pressione <b>F5</b> e use <b>Project &gt; Clean</b>.</li>
+  <li><b>File &gt; Export &gt; Plug-in Development &gt; Deployable plug-ins and fragments</b>; marque <code>Argus</code> e escolha uma pasta.</li>
+  <li>Feche o Eclipse, apague o <code>.jar</code> antigo do Argus na pasta <code>dropins</code> do Eclipse e copie o novo.</li>
+  <li>Abra o Eclipse. Se a versão antiga continuar aparecendo, abra uma vez com <code>eclipse.exe -clean</code>.</li>
+  <li>Ative pelo botão do Argus na barra, pelo menu <b>Argus Menu</b> ou por <b>Ctrl+6</b>.</li>
+</ol>
+
+<h3>8.5 Servidor em outro computador</h3>
+<p>Não é preciso exportar o plugin de novo. Crie o arquivo <code>.argus\config.properties</code> na pasta do usuário do aluno:</p>
+<pre><code>server.url=http://ENDERECO-DO-SERVIDOR:8080
+# somente se o servidor exigir chave:
+# security.clientKey=CHAVE</code></pre>
+
+<h3>8.6 Câmera (opcional)</h3>
+<ol>
+  <li>Gere o programa, informando onde está o OpenCV:
+    <pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.12 MySQL\ArgusVision\pom.xml" package "-Dopencv.dir=M:/Trabalho/opencv/build/java"</code></pre></li>
+  <li>Para abrir junto com o plugin, acrescente ao mesmo <code>config.properties</code> do item 8.5:
+    <pre><code>argusvision.enabled=true
+argusvision.jar=C:/caminho/ArgusVision.jar
+argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
+</ol>
+<p class="nota">A captura da webcam pelo programa empacotado ainda <b>não foi testada de ponta a ponta</b>. É o assunto de uma próxima etapa.</p>
+
+<h3>8.7 Problemas comuns</h3>
+<table>
+  <tr><th>Sintoma</th><th>O que verificar</th></tr>
+  <tr><td>"Não foi possível conectar ao servidor"</td><td>Servidor no ar e endereço correto.</td></tr>
+  <tr><td>Servidor não inicia</td><td>MySQL ligado na porta 3307; porta 8080 livre.</td></tr>
+  <tr><td>Erros "cannot be resolved" no Eclipse</td><td>F5 no projeto e Project &gt; Clean.</td></tr>
+  <tr><td>Aluno não aparece na prova certa</td><td>O código digitado no plugin deve ser igual ao do painel.</td></tr>
+  <tr><td>"O professor encerrou a sua prova"</td><td>Usar <b>Liberar retorno</b> no painel.</td></tr>
+</table>
+
+<h2 id="testes">9. O que foi testado</h2>
+<table>
+  <tr><th>Teste</th><th>Resultado</th></tr>
+  <tr><td>27 casos pela API (<code>ArgusServer/testes/testes_api.py</code>), incluindo 30 logins simultâneos</td><td>Todos passam</td></tr>
+  <tr><td>Painel no navegador: alertas fixos, liberação e reconexão</td><td>Funcionando</td></tr>
+  <tr><td>Plugin no Eclipse: login, plugins, ferramentas, colagem, instalação, foco, encerramento, bloqueio e liberação</td><td>Funcionando</td></tr>
+  <tr><td>Câmera de ponta a ponta, hospedagem online e várias máquinas reais ao mesmo tempo</td><td>Ainda não testados</td></tr>
+</table>
+
+<h2 id="limites">10. Limitações e próximos passos</h2>
+<h3>Limitações conhecidas</h3>
+<ul>
+  <li>O aluno é identificado só pelo nome digitado. Um aluno bloqueado pode entrar com outro nome, e duas pessoas com o mesmo nome se confundem.</li>
+  <li>A detecção de ferramentas é um <b>indício</b>: achar um programa instalado não prova que foi usado, e um programa fora da lista passa.</li>
+  <li>O sistema não vê o que é feito em outro aparelho, como um celular.</li>
+  <li>Localmente não há senha: qualquer computador da rede que alcance o servidor pode usar as rotas do professor.</li>
+  <li>A chave do computador do aluno fica na máquina dele e não impede que um aluno determinado forje eventos.</li>
+  <li>Imagens ocupam muito espaço: um único período de testes chegou a cerca de 850 MB, acima do plano gratuito do Neon (0,5 GB).</li>
+  <li>A câmera se encerra se perder contato com o servidor ou se a captura falhar, e não volta sozinha.</li>
+  <li>Imagem e dados de alunos são dados pessoais: o uso real pede aviso e consentimento (LGPD).</li>
+</ul>
+
+<h3>Próximos passos</h3>
+<ol>
+  <li>Hospedar o servidor no Render com banco PostgreSQL (Neon), com login do professor e chave ligados.</li>
+  <li>Iniciar a câmera automaticamente depois do login no plugin.</li>
+  <li>Tratar falhas da webcam e permitir que o professor mande reabrir a câmera.</li>
+</ol>
+
+</main>
+</body>
+</html>
