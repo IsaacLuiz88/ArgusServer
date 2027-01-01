@@ -74,6 +74,9 @@ public class CommandController {
         if (!sessionService.release(student, exam)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não há bloqueio para este aluno nesta prova.");
         }
+        // o painel e a página do aluno podem estar abertos ao mesmo tempo: os dois são avisados
+        ws.convertAndSend("/topic/events",
+            Map.of("type", "SESSION", "action", "RELEASED", "student", student, "exam", exam));
         return "OK";
     }
 

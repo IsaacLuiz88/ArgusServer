@@ -386,6 +386,15 @@
     function handleEvent(event) {
         console.log("Evento recebido:", event);
 
+        // Retorno liberado (pode ter sido pela página do aluno)
+        if (event.type === 'SESSION' && event.action === 'RELEASED') {
+          const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+          document.querySelectorAll('.user-card[data-ended="true"]').forEach(card => {
+            if (same(card.dataset.student, event.student) && same(card.dataset.exam, event.exam)) showReleased(card);
+          });
+          return;
+        }
+
         // 🔴 Sessão encerrada
         if (event.type === 'SESSION' && event.action === 'ENDED') {
 		  markSessionEnded(event.session, event.blocked);
@@ -610,9 +619,17 @@
       if (blocked) addReleaseButton(card, status);
     }
 
+    function showReleased(card) {
+      card.querySelector('.release-button')?.remove();
+      const status = card.querySelector('.status-type');
+      status.textContent = 'RETORNO LIBERADO';
+      status.style.color = 'var(--color-yellow)';
+    }
+
     function addReleaseButton(card, status) {
       const button = document.createElement('button');
       button.textContent = 'Liberar retorno';
+      button.className = 'release-button';
       button.style.cssText = 'margin-top:10px; background:green; color:#fff; border:none; padding:8px; border-radius:6px; cursor:pointer;';
       button.onclick = () => {
         const { student, exam } = card.dataset;
@@ -620,9 +637,7 @@
         fetch(`/api/command/release/${encodeURIComponent(student)}/${encodeURIComponent(exam)}`, { method: 'POST' })
           .then(r => {
             if (!r.ok) return alert("Não foi possível liberar (HTTP " + r.status + ")");
-            button.remove();
-            status.textContent = 'RETORNO LIBERADO';
-            status.style.color = 'var(--color-yellow)';
+            showReleased(card);
           })
           .catch(() => alert("Sem conexão com o servidor"));
       };
