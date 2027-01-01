@@ -37,7 +37,7 @@
 
 <h1>Argus</h1>
 <p class="sub">Monitoramento de provas práticas de programação no Eclipse · Trabalho de Conclusão de Curso<br>
-Descreve a versão <b>11.12</b> (branch <code>fase-11.12</code> no GitHub), em 25/12/2026.</p>
+Descreve a versão <b>11.12</b> (branch <code>fase-11.12</code> no GitHub), em 01/01/2027.</p>
 
 <nav>
   <ol>
@@ -72,10 +72,10 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
 <table>
   <tr><th>Parte</th><th>Tecnologia</th><th>Onde roda</th></tr>
   <tr><td>Plugin Argus</td><td>Java 21, Eclipse PDE (SWT/JFace)</td><td>Computador do aluno</td></tr>
-  <tr><td>ArgusServer</td><td>Java 17, Spring Boot 3.3.2, JPA, STOMP</td><td>Computador do professor (hoje) ou hospedagem (planejado)</td></tr>
+  <tr><td>ArgusServer</td><td>Java 17, Spring Boot 3.3.2, JPA, STOMP</td><td>Render (<code>argusserver.onrender.com</code>) ou o computador do professor</td></tr>
   <tr><td>Painel web</td><td>HTML e JavaScript, servidos pelo ArgusServer</td><td>Navegador</td></tr>
   <tr><td>ArgusVision</td><td>Java 17, OpenCV 4.12</td><td>Computador do aluno</td></tr>
-  <tr><td>Banco</td><td>MySQL/MariaDB local; PostgreSQL no perfil <code>prod</code></td><td>Junto do servidor</td></tr>
+  <tr><td>Banco</td><td>PostgreSQL no Neon (online); MySQL/MariaDB (local)</td><td>Neon, ou junto do servidor local</td></tr>
 </table>
 
 <h2 id="plugin">2. Plugin Argus</h2>
@@ -94,7 +94,7 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
   <tr><td>Plugins do Eclipse</td><td>Envia a lista no início e novamente se ela mudar (verifica a cada 30 s).</td></tr>
   <tr><td>Ferramentas no computador</td><td>Procura programas abertos (a cada 30 s) e instalados (no início): ChatGPT, Claude, Copilot, Cursor, Ollama, AnyDesk, Discord, WhatsApp, entre outros. A lista pode ser trocada em <code>tools.watch</code>. O aluno não é avisado.</td></tr>
   <tr><td>Sinal de vida</td><td>Heartbeat pelo WebSocket, que também reconecta se a conexão cair.</td></tr>
-  <tr><td>Obedecer ao encerramento</td><td>Ao receber o comando do professor, para de monitorar e fecha o Eclipse (que ainda pergunta sobre arquivos não salvos).</td></tr>
+  <tr><td>Obedecer ao encerramento</td><td>Ao receber o comando do professor, para de monitorar, salva os arquivos abertos e fecha o Eclipse sem perguntar. Texto que nunca teve arquivo (<i>Untitled</i>) vai para <code>ArgusLogs/recuperados</code>.</td></tr>
   <tr><td>Iniciar a câmera</td><td>Pode abrir o ArgusVision após o login (<code>argusvision.enabled</code>, hoje desligado).</td></tr>
 </table>
 <p>O JSON enviado é montado dentro do próprio plugin, com escape de caracteres especiais, sem depender de bibliotecas externas para isso.</p>
@@ -110,7 +110,7 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
   <li>Recusar eventos inválidos: aluno ou prova inexistente, sessão de outra pessoa, sessão encerrada ou texto grande demais.</li>
   <li>Marcar como suspeita a lista de plugins que contenha nomes de assistentes de IA (Copilot, Tabnine, Codeium, Amazon Q, ChatGPT/OpenAI, Blackbox).</li>
   <li>Guardar o histórico e repassar os eventos ao painel em tempo real.</li>
-  <li>Controlar o armazenamento das imagens da webcam (guarda por 24 h por padrão).</li>
+  <li>Controlar o armazenamento das imagens da webcam (guarda por 24 h; online, grava uma imagem por minuto de cada aluno).</li>
   <li>Opcionalmente, exigir chave do computador do aluno e login do professor.</li>
 </ul>
 
@@ -131,12 +131,14 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
 </table>
 
 <h2 id="painel">4. Painel do professor</h2>
-<p><b>Papel:</b> transformar os registros em algo que o professor acompanhe durante a prova. Fica em <code>/dashboard.html</code>; clicar no nome do aluno abre a visão individual (<code>/student.html</code>).</p>
+<p><b>Papel:</b> transformar os registros em algo que o professor acompanhe durante a prova. Fica em <code>/dashboard.html</code> (o endereço principal leva até ele); clicar no nome do aluno abre a visão individual (<code>/student.html</code>).</p>
 <ul>
   <li>Um cartão por aluno, com prova, IP, cronômetros, eventos recentes e imagem da câmera.</li>
   <li><b>Alertas fixos</b> no topo do cartão, que não saem da tela com o passar dos eventos.</li>
   <li>Botões: <b>Iniciar Prova</b>, <b>Encerrar Prova</b> (um aluno), <b>Liberar retorno</b>, <b>Encerrar todas as provas</b> e <b>Encerrar prova definitivamente</b>.</li>
   <li>Aviso de <b>sem conexão</b>, com reconexão automática.</li>
+  <li><b>Liberar retorno</b> também na página individual; liberar em uma tela atualiza a outra.</li>
+  <li>Alertas por cor: <b>vermelho</b> (texto inserido, digitação rápida, ferramentas, instalação e atualização), <b>amarelo</b> (inatividade e problemas da câmera), <b>laranja</b> (saída e volta ao Eclipse) e <b>azul</b> (copiar e colar).</li>
 </ul>
 <table>
   <tr><th>Indicador</th><th>Verde</th><th>Amarelo</th><th>Vermelho</th></tr>
@@ -177,6 +179,18 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
 </ol>
 
 <h2 id="rodar">8. Passo a passo para rodar</h2>
+
+<h3>8.0 Usando o servidor online (o modo normal)</h3>
+<ol>
+  <li>Alguns minutos antes da prova, o professor abre <code>https://argusserver.onrender.com</code> e entra com o login dele. No plano gratuito o servidor dorme quando fica parado e demora a acordar.</li>
+  <li>No computador do aluno, crie uma vez o arquivo <code>.argus\config.properties</code> na pasta do usuário:
+    <pre><code>server.url=https://argusserver.onrender.com
+security.clientKey=VALOR-DE-ARGUS_CLIENT_KEY</code></pre></li>
+  <li>Instale o plugin (item 8.4). Não é preciso ter banco nem servidor nesse computador.</li>
+</ol>
+<p class="nota">O painel não tem botão de sair: fora do computador do professor, use uma janela anônima.</p>
+
+<p>Os itens 8.1 a 8.6 abaixo servem para rodar tudo no próprio computador e para gerar o plugin.</p>
 
 <h3>8.1 O que instalar</h3>
 <ul>
@@ -226,13 +240,26 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
 </ol>
 <p class="nota">A captura da webcam pelo programa empacotado ainda <b>não foi testada de ponta a ponta</b>. É o assunto de uma próxima etapa.</p>
 
-<h3>8.7 Problemas comuns</h3>
+<h3>8.7 Como o servidor foi publicado</h3>
+<p>No Render: serviço web em <b>Docker</b>, branch <code>fase-11.12</code> do <code>ArgusServer</code>, região Ohio, a mesma do banco no Neon. Cada envio ao GitHub publica uma versão nova. Variáveis (os valores ficam só no Render):</p>
+<table>
+  <tr><th>Variável</th><th>Conteúdo</th></tr>
+  <tr><td><code>DB_URL</code></td><td><code>jdbc:postgresql://HOST/neondb?sslmode=require</code>, sem usuário, senha nem <code>@</code></td></tr>
+  <tr><td><code>DB_USER</code>, <code>DB_PASSWORD</code></td><td>Os da string de conexão do Neon</td></tr>
+  <tr><td><code>ARGUS_PROFESSOR_USER</code>, <code>ARGUS_PROFESSOR_PASSWORD</code></td><td>Login do painel</td></tr>
+  <tr><td><code>ARGUS_CLIENT_KEY</code></td><td>Chave que o computador do aluno precisa ter</td></tr>
+  <tr><td><code>TZ</code></td><td><code>America/Recife</code></td></tr>
+</table>
+
+<h3>8.8 Problemas comuns</h3>
 <table>
   <tr><th>Sintoma</th><th>O que verificar</th></tr>
   <tr><td>"Não foi possível conectar ao servidor"</td><td>Servidor no ar e endereço correto.</td></tr>
   <tr><td>Servidor não inicia</td><td>MySQL ligado na porta 3307; porta 8080 livre.</td></tr>
   <tr><td>Erros "cannot be resolved" no Eclipse</td><td>F5 no projeto e Project &gt; Clean.</td></tr>
   <tr><td>Aluno não aparece na prova certa</td><td>O código digitado no plugin deve ser igual ao do painel.</td></tr>
+  <tr><td>"O servidor recusou este computador"</td><td><code>security.clientKey</code> igual a <code>ARGUS_CLIENT_KEY</code>; reinicie o Eclipse.</td></tr>
+  <tr><td>Deploy falha no Render</td><td>Procure <code>Caused by</code> no log; quase sempre é a <code>DB_URL</code>.</td></tr>
   <tr><td>"O professor encerrou a sua prova"</td><td>Usar <b>Liberar retorno</b> no painel.</td></tr>
 </table>
 
@@ -242,7 +269,8 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
   <tr><td>27 casos pela API (<code>ArgusServer/testes/testes_api.py</code>), incluindo 30 logins simultâneos</td><td>Todos passam</td></tr>
   <tr><td>Painel no navegador: alertas fixos, liberação e reconexão</td><td>Funcionando</td></tr>
   <tr><td>Plugin no Eclipse: login, plugins, ferramentas, colagem, instalação, foco, encerramento, bloqueio e liberação</td><td>Funcionando</td></tr>
-  <tr><td>Câmera de ponta a ponta, hospedagem online e várias máquinas reais ao mesmo tempo</td><td>Ainda não testados</td></tr>
+  <tr><td>Servidor online: plugin, painel, alertas, encerramento com salvamento automático e cópia de texto não salvo</td><td>Funcionando</td></tr>
+  <tr><td>Câmera de ponta a ponta e várias máquinas reais ao mesmo tempo</td><td>Ainda não testados</td></tr>
 </table>
 
 <h2 id="limites">10. Limitações e próximos passos</h2>
@@ -251,16 +279,17 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
   <li>O aluno é identificado só pelo nome digitado. Um aluno bloqueado pode entrar com outro nome, e duas pessoas com o mesmo nome se confundem.</li>
   <li>A detecção de ferramentas é um <b>indício</b>: achar um programa instalado não prova que foi usado, e um programa fora da lista passa.</li>
   <li>O sistema não vê o que é feito em outro aparelho, como um celular.</li>
-  <li>Localmente não há senha: qualquer computador da rede que alcance o servidor pode usar as rotas do professor.</li>
+  <li>Rodando localmente não há senha: qualquer computador da rede que alcance o servidor pode usar as rotas do professor.</li>
   <li>A chave do computador do aluno fica na máquina dele e não impede que um aluno determinado forje eventos.</li>
-  <li>Imagens ocupam muito espaço: um único período de testes chegou a cerca de 850 MB, acima do plano gratuito do Neon (0,5 GB).</li>
+  <li>Imagens ocupam muito espaço: um período de testes local chegou a cerca de 850 MB. Por isso, online, grava-se uma imagem por minuto e apaga-se após 24 h (o Neon gratuito tem 0,5 GB).</li>
   <li>A câmera se encerra se perder contato com o servidor ou se a captura falhar, e não volta sozinha.</li>
+  <li>O que acontece com o servidor fora do ar não é reenviado; fica só no registro em <code>ArgusLogs</code>.</li>
   <li>Imagem e dados de alunos são dados pessoais: o uso real pede aviso e consentimento (LGPD).</li>
 </ul>
 
 <h3>Próximos passos</h3>
 <ol>
-  <li>Hospedar o servidor no Render com banco PostgreSQL (Neon), com login do professor e chave ligados.</li>
+  <li>Gerar o ArgusVision e testar a webcam contra o servidor online.</li>
   <li>Iniciar a câmera automaticamente depois do login no plugin.</li>
   <li>Tratar falhas da webcam e permitir que o professor mande reabrir a câmera.</li>
 </ol>
