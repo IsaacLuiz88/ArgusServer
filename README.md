@@ -1,6 +1,6 @@
 # ArgusServer — o Cérebro do Ecossistema Argus
 
-![Java](https://img.shields.io/badge/Java-17-orange?logo=openjdk&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.2-6DB33F?logo=springboot&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-local-4479A1?logo=mysql&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
@@ -180,7 +180,7 @@ O perfil `prod` (`application-prod.properties`) usa PostgreSQL, respeita a vari�
 | `ARGUS_PROFESSOR_USER` / `ARGUS_PROFESSOR_PASSWORD` | login do professor (opcional, ver Segurança) |
 | `ARGUS_REDIS_ENABLED=false` | recomendado no Render se não houver Redis |
 
-O `Dockerfile` (multi-stage, Maven + JRE 17) gera o jar executável e sobe com o perfil `prod`. Ele foi escrito mas **não foi construído** durante o desenvolvimento; o jar (`mvn package`, `java -jar target/*.jar`) e o perfil `prod` foram testados contra um PostgreSQL real.
+O `Dockerfile` (multi-stage, Maven + JRE 21) gera o jar executável e sobe com o perfil `prod`. É o que o Render usa para publicar; o jar (`mvn package`, `java -jar target/*.jar`) e o perfil `prod` foram testados contra um PostgreSQL real.
 
 Cuidados no plano gratuito:
 - **Render**: o serviço dorme sem tráfego e demora a acordar; o plugin reconecta sozinho. O disco é efêmero (a pasta `logs/` some a cada deploy).
@@ -202,7 +202,7 @@ A chave de cliente fica na máquina do aluno, então **não impede um aluno deci
 ## Como rodar
 
 ### Requisitos
-- Java 17+
+- Java 21+
 - MySQL rodando (banco `argus_db` criado/atualizado via `ddl-auto=update`), ou PostgreSQL com o perfil `prod`
 - Redis é opcional
 
