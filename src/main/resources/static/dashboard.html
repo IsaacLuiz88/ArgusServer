@@ -179,6 +179,12 @@
       text-shadow: 0 0 4px rgba(255, 159, 28, 0.4);
     }
 
+    .log-warn {
+      color: var(--color-yellow);
+      border-left: 3px solid var(--color-yellow);
+      padding-left: 5px !important;
+    }
+
     .log-default {
       color: var(--text-dim);
     }
@@ -261,7 +267,20 @@
       "Inserção_de_Texto_Grande": "ALERTA: Bloco de texto inserido",
       "Digitacao_Anormalmente_Rapida": "ALERTA: digitação anormalmente rápida (possível automação)",
       "Insercao_Copia_Cola": "SUSPEITA DE PLÁGIO",
-      "IA_PLUGIN_DETECTED": "PLUGIN DE IA NO ECLIPSE"
+      "IA_PLUGIN_DETECTED": "PLUGIN DE IA NO ECLIPSE",
+      "Longa_Inatividade": "ATENÇÃO: longo tempo sem atividade",
+      "SEM_ROSTO": "ATENÇÃO: nenhum rosto na câmera",
+      "SEM_WEBCAM": "ATENÇÃO: webcam indisponível",
+      "VISION_ENCERRADO": "ATENÇÃO: câmera encerrada",
+      "IDE_FOCUS_LOST": "Saiu do Eclipse",
+      "IDE_FOCUS_GAINED": "Voltou ao Eclipse",
+      "PLUGIN_SHUTDOWN": "Plugin encerrado",
+      "MARKETPLACE_OPENED": "ALERTA: Eclipse Marketplace aberto",
+      "MARKETPLACE_COMMAND_TRIGGERED": "ALERTA: Eclipse Marketplace acionado",
+      "INSTALL_NEW_SOFTWARE_OPENED": "ALERTA: instalação de software aberta",
+      "INSTALL_NEW_SOFTWARE_COMMAND_TRIGGERED": "ALERTA: instalação de software acionada",
+      "CHECK_FOR_UPDATE_OPENED": "ALERTA: busca de atualizações aberta",
+      "CHECK_FOR_UPDATES_COMMAND_TRIGGERED": "ALERTA: busca de atualizações acionada"
     };
 
     function shutdownAll() {
@@ -557,6 +576,8 @@
     }
 
     function getMessageClass(event) {
+      if (event.type === 'Insercao_Copia_Cola' || event.type === 'security') return 'log-error-neon';
+      if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO'].includes(event.action)) return 'log-warn';
       if (event.type === 'plugin_suspect') return 'log-error-neon';
       switch (event.type) {
         case 'vision_frame': return 'log-vision-frame';
