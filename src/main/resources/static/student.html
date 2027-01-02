@@ -511,8 +511,8 @@
 
       // 👁️ Vision
       const vStat =
-        (visionDiff > 20000) ? "red" :
-        (visionDiff > 10000 ? "yellow" : "green");
+        (visionDiff > 12000) ? "red" :
+        (visionDiff > 6000 ? "yellow" : "green");
 
       document.getElementById('cameraButton').style.display =
         (vStat === 'red' && pStat !== 'red') ? 'inline-block' : 'none';

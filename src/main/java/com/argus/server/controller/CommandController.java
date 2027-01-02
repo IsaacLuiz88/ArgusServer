@@ -26,7 +26,9 @@ import com.argus.server.service.SessionService;
 public class CommandController {
 
     /** Sem imagem por este tempo, com o plugin ativo, a câmera é dada como parada. */
-    private static final long CAMERA_SILENCE_MS = 20_000;
+    private static final long CAMERA_SILENCE_MS = 12_000;
+    /** O heartbeat do plugin vem a cada 10 s: com mais que isto sem nada, ele é dado como fora. */
+    private static final long PLUGIN_SILENCE_MS = 25_000;
     /** Tempo para a câmera abrir depois do login, antes de reclamar. */
     private static final long CAMERA_START_SECONDS = 60;
 
@@ -56,13 +58,15 @@ public class CommandController {
     }
 
     // O processo da câmera fechado não avisa nada: quem percebe é o silêncio.
-    @Scheduled(initialDelay = 10_000, fixedDelay = 5_000)
+    @Scheduled(initialDelay = 10_000, fixedDelay = 2_000)
     public void watchCameras() {
         long now = System.currentTimeMillis();
+        // ninguém em prova: não consulta o banco (no plano gratuito ele precisa poder dormir)
+        if (!liveState.anyPluginSince(now - PLUGIN_SILENCE_MS)) return;
         for (SessionEntity session : sessionService.findAllActive()) {
             LiveStateService.State state = liveState.get(session.getSessionUuid());
             // sem o plugin não há o que dizer da câmera (o painel já mostra o plugin sem sinal)
-            if (state == null || now - state.lastPlugin > CAMERA_SILENCE_MS) continue;
+            if (state == null || now - state.lastPlugin > PLUGIN_SILENCE_MS) continue;
 
             boolean silent = state.lastVision == 0
                     ? session.getStartedAt().isBefore(LocalDateTime.now().minusSeconds(CAMERA_START_SECONDS))

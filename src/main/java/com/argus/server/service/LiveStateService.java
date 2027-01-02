@@ -36,6 +36,11 @@ public class LiveStateService {
 		if (ip != null) s.ip = ip;
 	}
 
+	/** Algum plugin deu sinal desde este instante? */
+	public boolean anyPluginSince(long instant) {
+		return states.values().stream().anyMatch(s -> s.lastPlugin >= instant);
+	}
+
 	public State get(String sessionUuid) {
 		return states.get(sessionUuid);
 	}

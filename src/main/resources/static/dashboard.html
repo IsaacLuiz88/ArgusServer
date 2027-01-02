@@ -683,8 +683,8 @@
     }
 
     function getVisionStatus(visionDiff) {
-      if (visionDiff > 20000) return "red";// Câmera parou de mandar frames
-      if (visionDiff > 10000) return "yellow";// Instabilidade no envio
+      if (visionDiff > 12000) return "red";// Câmera parou de mandar frames
+      if (visionDiff > 6000) return "yellow";// Instabilidade no envio
       return "green";
     }
 
