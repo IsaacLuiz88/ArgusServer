@@ -22,6 +22,8 @@ public interface SessionRepository extends JpaRepository<SessionEntity, Long> {
 
     List<SessionEntity> findByBlockedTrue();
 
+    List<SessionEntity> findByStudentAndExam_IdAndStatus(StudentEntity student, Long examId, String status);
+
     Optional<SessionEntity> findFirstByStatus(String status);
     
     Optional<SessionEntity> findByStudentAndExam(StudentEntity student, ExamEntity exam);

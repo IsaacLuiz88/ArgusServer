@@ -438,7 +438,7 @@
 
 		if (event.examStart && !examStart) {examStart = new Date(event.examStart).getTime();}
 
-		if (event.studentStart && !studentStart) {studentStart = new Date(event.studentStart).getTime();}
+		if (event.studentStart) {studentStart = new Date(event.studentStart).getTime();}
 
 		if (event.ip) {document.getElementById('ipAddress').textContent = event.ip;}
 	    }

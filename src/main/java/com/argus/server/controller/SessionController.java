@@ -93,7 +93,7 @@ public class SessionController {
         startedPayload.put("student", s.getStudent().getName());
         startedPayload.put("exam", s.getExam().getCode());
         startedPayload.put("session", s.getSessionUuid()); // ← chave que faltava
-        startedPayload.put("studentStart", s.getStartedAt()
+        startedPayload.put("studentStart", sessionService.timerStart(s)
                 .atZone(ZoneId.systemDefault())
                 .toInstant()
                 .toEpochMilli());
