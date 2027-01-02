@@ -196,11 +196,9 @@ Imagens chegam      ──&gt; painel mostra "Câmera voltou"</code></pre>
 <h3>8.0 Usando o servidor online (o modo normal)</h3>
 <ol>
   <li>Alguns minutos antes da prova, o professor abre <code>https://argusserver.onrender.com</code> e entra com o login dele. No plano gratuito o servidor dorme quando fica parado e demora a acordar.</li>
-  <li>No computador do aluno, crie uma vez o arquivo <code>.argus\config.properties</code> na pasta do usuário:
-    <pre><code>server.url=https://argusserver.onrender.com
-security.clientKey=VALOR-DE-ARGUS_CLIENT_KEY</code></pre></li>
-  <li>Instale o plugin (item 8.4). Não é preciso ter banco nem servidor nesse computador.</li>
+  <li>No computador do aluno, copie o <code>.jar</code> do plugin para a pasta <code>dropins</code> do Eclipse e reinicie. O endereço do servidor, a chave e a câmera já vão dentro dele.</li>
 </ol>
+<p>Requisitos do computador do aluno: Windows 64 bits, Eclipse com Java 21 e webcam. Não precisa de banco, servidor, OpenCV nem arquivo de configuração. Um <code>.argus\config.properties</code>, se existir, vale mais que o que está no plugin.</p>
 <p class="nota">O painel não tem botão de sair: fora do computador do professor, use uma janela anônima.</p>
 
 <p>Os itens 8.1 a 8.6 abaixo servem para rodar tudo no próprio computador e para gerar o plugin.</p>
@@ -229,6 +227,8 @@ security.clientKey=VALOR-DE-ARGUS_CLIENT_KEY</code></pre></li>
 
 <h3>8.4 Plugin</h3>
 <ol>
+  <li>No terminal, na pasta do projeto <code>Argus</code>, rode o script que coloca o servidor, a chave e a câmera dentro do plugin:
+    <pre><code>powershell -ExecutionPolicy Bypass -File preparar-plugin.ps1</code></pre></li>
   <li>No Eclipse, abra o projeto <code>Argus</code>, pressione <b>F5</b> e use <b>Project &gt; Clean</b>.</li>
   <li><b>File &gt; Export &gt; Plug-in Development &gt; Deployable plug-ins and fragments</b>; marque <code>Argus</code> e escolha uma pasta.</li>
   <li>Feche o Eclipse, apague o <code>.jar</code> antigo do Argus na pasta <code>dropins</code> do Eclipse e copie o novo.</li>
@@ -251,6 +251,7 @@ security.clientKey=VALOR-DE-ARGUS_CLIENT_KEY</code></pre></li>
 argusvision.jar=C:/Users/IsacA/Argus pde/Fase 11.13 MySQL/ArgusVision/target/ArgusVision.jar
 argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
 </ol>
+<p>Os passos acima só são necessários para usar uma câmera fora do plugin. O plugin preparado pelo item 8.4 já a leva dentro dele e a extrai em <code>.argus\vision</code>.</p>
 <p class="nota">Com essa opção ligada, <b>ativar o plugin liga a webcam</b>. Em outro computador, ajuste os dois caminhos. Os registros ficam em <code>ArgusLogs/argusvision-output.log</code> e na pasta <code>ArgusLogsVision</code>.</p>
 
 <h3>8.7 Como o servidor foi publicado</h3>
@@ -298,7 +299,7 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
   <li>A detecção de ferramentas é um <b>indício</b>: achar um programa instalado não prova que foi usado, e um programa fora da lista passa.</li>
   <li>O sistema não vê o que é feito em outro aparelho, como um celular.</li>
   <li>Rodando localmente não há senha: qualquer computador da rede que alcance o servidor pode usar as rotas do professor.</li>
-  <li>A chave do computador do aluno fica na máquina dele e não impede que um aluno determinado forje eventos.</li>
+  <li>A chave vai dentro do plugin: quem tiver o <code>.jar</code> consegue extraí-la. Ela fica na máquina do aluno e não impede que um aluno determinado forje eventos.</li>
   <li>Imagens ocupam muito espaço: um período de testes local chegou a cerca de 850 MB. Por isso, online, grava-se uma imagem por minuto e apaga-se após 24 h (o Neon gratuito tem 0,5 GB).</li>
   <li>A câmera se encerra se perder contato com o servidor ou se a captura falhar. Não volta sozinha: o professor a reabre pelo painel.</li>
   <li>Se o aluno fechar o próprio Eclipse, não há como reabrir a câmera; o painel mostra o plugin sem sinal.</li>
@@ -311,7 +312,7 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
 <h3>Próximos passos</h3>
 <ol>
   <li>Testar com vários computadores ao mesmo tempo, como em uma sala real.</li>
-  <li>Preparar a instalação no computador do aluno sem depender de caminhos desta máquina.</li>
+  <li>Testar a instalação do plugin único em um computador sem nada do Argus.</li>
   <li>Redigir o aviso e o termo de consentimento (LGPD).</li>
 </ol>
 
