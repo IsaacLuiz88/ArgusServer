@@ -185,6 +185,18 @@
       padding-left: 5px !important;
     }
 
+    .log-ok {
+      color: #39ff14;
+      border-left: 3px solid #39ff14;
+      padding-left: 5px !important;
+    }
+
+    .log-info {
+      color: #3db8ff;
+      border-left: 3px solid #3db8ff;
+      padding-left: 5px !important;
+    }
+
     .log-default {
       color: var(--text-dim);
     }
@@ -589,6 +601,8 @@
 
     function getMessageClass(event) {
       if (event.type === 'Insercao_Copia_Cola' || event.type === 'security') return 'log-error-neon';
+      if (event.action === 'CAMERA_VOLTOU') return 'log-ok';
+      if (event.action === 'CAMERA_REABERTURA') return 'log-info';
       if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO', 'CAMERA_SEM_SINAL'].includes(event.action)) return 'log-warn';
       if (event.type === 'plugin_suspect') return 'log-error-neon';
       switch (event.type) {
