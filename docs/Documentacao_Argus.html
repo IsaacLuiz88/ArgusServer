@@ -37,7 +37,7 @@
 
 <h1>Argus</h1>
 <p class="sub">Monitoramento de provas práticas de programação no Eclipse · Trabalho de Conclusão de Curso<br>
-Descreve a versão <b>11.13</b> (branch <code>fase-11.13</code> no GitHub), em 02/01/2027.</p>
+Descreve a versão <b>11.14</b> (branch <code>fase-11.14</code> no GitHub; o servidor é o mesmo da <code>fase-11.13</code>), em 02/01/2027.</p>
 
 <nav>
   <ol>
@@ -222,7 +222,7 @@ Imagens chegam      ──&gt; painel mostra "Câmera voltou"</code></pre>
 
 <h3>8.3 Servidor</h3>
 <p>Em um terminal próprio (se for iniciado pelo mesmo Eclipse do plugin, ele fecha junto quando o aluno é encerrado):</p>
-<pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.13 MySQL\ArgusServer\pom.xml" spring-boot:run</code></pre>
+<pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.14 MySQL\ArgusServer\pom.xml" spring-boot:run</code></pre>
 <p>Quando aparecer <i>Argus Server iniciado</i>, abra <code>http://localhost:8080/dashboard.html</code>.</p>
 
 <h3>8.4 Plugin</h3>
@@ -245,10 +245,10 @@ Imagens chegam      ──&gt; painel mostra "Câmera voltou"</code></pre>
 <h3>8.6 Câmera</h3>
 <ol>
   <li>Gere o programa, informando onde está o OpenCV:
-    <pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.13 MySQL\ArgusVision\pom.xml" package "-Dopencv.dir=M:/Trabalho/opencv/build/java"</code></pre></li>
+    <pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.14 MySQL\ArgusVision\pom.xml" package "-Dopencv.dir=M:/Trabalho/opencv/build/java"</code></pre></li>
   <li>Para abrir junto com o plugin, acrescente ao <code>config.properties</code> do item 8.5 e reinicie o Eclipse:
     <pre><code>argusvision.enabled=true
-argusvision.jar=C:/Users/IsacA/Argus pde/Fase 11.13 MySQL/ArgusVision/target/ArgusVision.jar
+argusvision.jar=C:/Users/IsacA/Argus pde/Fase 11.14 MySQL/ArgusVision/target/ArgusVision.jar
 argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
 </ol>
 <p>Os passos acima só são necessários para usar uma câmera fora do plugin. O plugin preparado pelo item 8.4 já a leva dentro dele e a extrai em <code>.argus\vision</code>.</p>
