@@ -286,6 +286,7 @@
       "VISION_ENCERRADO": "ATENÇÃO: câmera encerrada",
       "CAMERA_SEM_SINAL": "ATENÇÃO: câmera sem sinal",
       "CAMERA_VOLTOU": "Câmera voltou",
+      "STARTED": "Aluno entrou na prova",
       "CAMERA_REABERTURA": "Professor pediu para reabrir a câmera",
       "IDE_FOCUS_LOST": "Saiu do Eclipse",
       "IDE_FOCUS_GAINED": "Voltou ao Eclipse",
@@ -565,8 +566,10 @@
     }
 
     function updateUserCard(card, event) {
+      // repete o aviso de entrada: não vira linha no histórico
+      if (event.action === 'INITIAL_STATE') return;
       const log = card.element.querySelector('.event-log');
-      const time = new Date(event.timestamp).toLocaleTimeString();
+      const time = new Date(event.timestamp || Date.now()).toLocaleTimeString();
       const actionOriginal = event.action || event.type || 'UNKNOWN';
       const action = EVENTOS_PT[actionOriginal] || actionOriginal;
 
@@ -602,6 +605,7 @@
     function getMessageClass(event) {
       if (event.type === 'Insercao_Copia_Cola' || event.type === 'security') return 'log-error-neon';
       if (event.action === 'CAMERA_VOLTOU') return 'log-ok';
+      if (event.type === 'SESSION' && event.action === 'STARTED') return 'log-ok';
       if (event.action === 'CAMERA_REABERTURA') return 'log-info';
       if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO', 'CAMERA_SEM_SINAL'].includes(event.action)) return 'log-warn';
       if (event.type === 'plugin_suspect') return 'log-error-neon';
