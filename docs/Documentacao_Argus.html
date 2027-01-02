@@ -37,7 +37,7 @@
 
 <h1>Argus</h1>
 <p class="sub">Monitoramento de provas práticas de programação no Eclipse · Trabalho de Conclusão de Curso<br>
-Descreve a versão <b>11.12</b> (branch <code>fase-11.12</code> no GitHub), em 01/01/2027.</p>
+Descreve a versão <b>11.13</b> (branch <code>fase-11.13</code> no GitHub), em 02/01/2027.</p>
 
 <nav>
   <ol>
@@ -95,7 +95,8 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
   <tr><td>Ferramentas no computador</td><td>Procura programas abertos (a cada 30 s) e instalados (no início): ChatGPT, Claude, Copilot, Cursor, Ollama, AnyDesk, Discord, WhatsApp, entre outros. A lista pode ser trocada em <code>tools.watch</code>. O aluno não é avisado.</td></tr>
   <tr><td>Sinal de vida</td><td>Heartbeat pelo WebSocket, que também reconecta se a conexão cair.</td></tr>
   <tr><td>Obedecer ao encerramento</td><td>Ao receber o comando do professor, para de monitorar, salva os arquivos abertos e fecha o Eclipse sem perguntar. Texto que nunca teve arquivo (<i>Untitled</i>) vai para <code>ArgusLogs/recuperados</code>.</td></tr>
-  <tr><td>Iniciar a câmera</td><td>Pode abrir o ArgusVision após o login (<code>argusvision.enabled</code>, hoje desligado).</td></tr>
+  <tr><td>Iniciar a câmera</td><td>Abre o ArgusVision depois do login, quando <code>argusvision.enabled=true</code>.</td></tr>
+  <tr><td>Reabrir a câmera</td><td>A pedido do professor, fecha o ArgusVision que ainda estiver aberto e abre outro.</td></tr>
 </table>
 <p>O JSON enviado é montado dentro do próprio plugin, com escape de caracteres especiais, sem depender de bibliotecas externas para isso.</p>
 
@@ -110,6 +111,8 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
   <li>Recusar eventos inválidos: aluno ou prova inexistente, sessão de outra pessoa, sessão encerrada ou texto grande demais.</li>
   <li>Marcar como suspeita a lista de plugins que contenha nomes de assistentes de IA (Copilot, Tabnine, Codeium, Amazon Q, ChatGPT/OpenAI, Blackbox).</li>
   <li>Guardar o histórico e repassar os eventos ao painel em tempo real.</li>
+  <li>Perceber que a <b>câmera parou</b>: plugin ativo e nenhuma imagem há 12 s (ou 60 s depois do login sem a primeira). Registra a parada e a volta no histórico.</li>
+  <li>Repassar ao plugin o pedido de <b>reabrir a câmera</b>, só em sessão ativa.</li>
   <li>Controlar o armazenamento das imagens da webcam (guarda por 24 h; online, grava uma imagem por minuto de cada aluno).</li>
   <li>Opcionalmente, exigir chave do computador do aluno e login do professor.</li>
 </ul>
@@ -126,6 +129,7 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
   <tr><td><code>POST /api/command/shutdown/{aluno}</code></td><td>Encerra e bloqueia um aluno.</td></tr>
   <tr><td><code>POST /api/command/release/{aluno}/{prova}</code></td><td>Libera o retorno.</td></tr>
   <tr><td><code>GET /api/command/blocked</code></td><td>Lista os bloqueados.</td></tr>
+  <tr><td><code>POST /api/command/camera/{sessão}</code></td><td>Reabre a câmera do aluno. <code>404</code> sessão não ativa; <code>409</code> plugin desconectado.</td></tr>
   <tr><td><code>POST /api/command/shutdown-all</code></td><td>Encerra todos.</td></tr>
   <tr><td><code>/ws</code> e <code>/ws-command/{sessão}</code></td><td>Tempo real do painel e canal de comandos do plugin.</td></tr>
 </table>
@@ -135,26 +139,35 @@ ArgusVision ───HTTP (posição do rosto e imagens)────────
 <ul>
   <li>Um cartão por aluno, com prova, IP, cronômetros, eventos recentes e imagem da câmera.</li>
   <li><b>Alertas fixos</b> no topo do cartão, que não saem da tela com o passar dos eventos.</li>
-  <li>Botões: <b>Iniciar Prova</b>, <b>Encerrar Prova</b> (um aluno), <b>Liberar retorno</b>, <b>Encerrar todas as provas</b> e <b>Encerrar prova definitivamente</b>.</li>
+  <li>Botões: <b>Iniciar Prova</b>, <b>Encerrar Prova</b> (um aluno), <b>Liberar retorno</b>, <b>Reabrir câmera</b> (aparece quando a câmera para e o plugin continua ativo), <b>Encerrar todas as provas</b> e <b>Encerrar prova definitivamente</b>.</li>
   <li>Aviso de <b>sem conexão</b>, com reconexão automática.</li>
   <li><b>Liberar retorno</b> também na página individual; liberar em uma tela atualiza a outra.</li>
-  <li>Alertas por cor: <b>vermelho</b> (texto inserido, digitação rápida, ferramentas, instalação e atualização), <b>amarelo</b> (inatividade e problemas da câmera), <b>laranja</b> (saída e volta ao Eclipse) e <b>azul</b> (copiar e colar).</li>
+  <li>Alertas por cor: <b>vermelho</b> (texto inserido, digitação rápida, ferramentas, instalação e atualização), <b>amarelo</b> (inatividade e problemas da câmera), <b>laranja</b> (saída e volta ao Eclipse), <b>verde</b> (câmera voltou) e <b>azul</b> (copiar e colar, e pedido para reabrir a câmera).</li>
 </ul>
 <table>
   <tr><th>Indicador</th><th>Verde</th><th>Amarelo</th><th>Vermelho</th></tr>
   <tr><td>PLUGIN</td><td>Com atividade recente</td><td>Vivo, sem atividade há 1 min</td><td>Sem sinal há 15 s</td></tr>
-  <tr><td>VISION</td><td>Imagens chegando</td><td>Sem imagem há 10 s</td><td>Sem imagem há 20 s ou desligada</td></tr>
+  <tr><td>VISION</td><td>Imagens chegando</td><td>Sem imagem há 6 s</td><td>Sem imagem há 12 s ou desligada</td></tr>
 </table>
 
 <h2 id="vision">5. ArgusVision</h2>
-<p><b>Papel:</b> observar o que acontece diante da tela. Roda sem janela, em segundo plano.</p>
+<p><b>Papel:</b> observar o que acontece diante da tela. Roda sem janela, em segundo plano, e é a única parte que usa a webcam.</p>
 <ul>
   <li>Descobre o aluno pelo argumento recebido do plugin ou pelo arquivo <code>~/ArgusLogs/current_session.properties</code>.</li>
-  <li>Classifica o rosto: centro, esquerda, direita, cima, baixo ou sem rosto, só depois de a posição se estabilizar.</li>
+  <li>Acha o rosto com o detector <b>YuNet</b> (rede neural do OpenCV, arquivo <code>face_detection_yunet_2023mar.onnx</code>, licença MIT). Se não achar, tenta de novo com o contraste realçado; a imagem enviada é sempre a original.</li>
+  <li>Calcula a direção por cinco pontos do rosto (olhos, nariz e cantos da boca): centro, esquerda, direita (as do próprio aluno), cima, baixo ou sem rosto. Nos primeiros instantes aprende a posição normal do aluno.</li>
   <li>Envia uma imagem por segundo ao servidor.</li>
-  <li>A cada 3 s confere se a sessão continua ativa; se não, encerra-se.</li>
+  <li>A cada 3 s confere se a sessão continua ativa; se não, ou se o servidor não responder, encerra-se.</li>
+  <li>Se a captura falhar 10 vezes seguidas, avisa o painel e encerra-se.</li>
   <li>Permite apenas uma instância por computador.</li>
 </ul>
+
+<h3>Quando a câmera para</h3>
+<pre><code>Sem imagens há 12 s ──&gt; painel mostra "ATENÇÃO: câmera sem sinal" e o botão Reabrir câmera
+Professor clica     ──&gt; servidor ──&gt; plugin ──&gt; abre o ArgusVision de novo
+Imagens chegam      ──&gt; painel mostra "Câmera voltou"</code></pre>
+<p>O professor não ganha controle sobre a câmera nem sobre o computador do aluno: só pede que o programa de monitoramento seja reaberto, durante uma sessão ativa.</p>
+<p class="nota"><b>Orientação para o aluno:</b> sente-se com a luz à frente ou de lado. Muita luz atrás (janela ou lâmpada) escurece o rosto e atrapalha a detecção.</p>
 
 <h2 id="banco">6. Banco de dados</h2>
 <table>
@@ -211,7 +224,7 @@ security.clientKey=VALOR-DE-ARGUS_CLIENT_KEY</code></pre></li>
 
 <h3>8.3 Servidor</h3>
 <p>Em um terminal próprio (se for iniciado pelo mesmo Eclipse do plugin, ele fecha junto quando o aluno é encerrado):</p>
-<pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.12 MySQL\ArgusServer\pom.xml" spring-boot:run</code></pre>
+<pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.13 MySQL\ArgusServer\pom.xml" spring-boot:run</code></pre>
 <p>Quando aparecer <i>Argus Server iniciado</i>, abra <code>http://localhost:8080/dashboard.html</code>.</p>
 
 <h3>8.4 Plugin</h3>
@@ -229,19 +242,19 @@ security.clientKey=VALOR-DE-ARGUS_CLIENT_KEY</code></pre></li>
 # somente se o servidor exigir chave:
 # security.clientKey=CHAVE</code></pre>
 
-<h3>8.6 Câmera (opcional)</h3>
+<h3>8.6 Câmera</h3>
 <ol>
   <li>Gere o programa, informando onde está o OpenCV:
-    <pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.12 MySQL\ArgusVision\pom.xml" package "-Dopencv.dir=M:/Trabalho/opencv/build/java"</code></pre></li>
-  <li>Para abrir junto com o plugin, acrescente ao mesmo <code>config.properties</code> do item 8.5:
+    <pre><code>mvn -f "C:\Users\IsacA\Argus pde\Fase 11.13 MySQL\ArgusVision\pom.xml" package "-Dopencv.dir=M:/Trabalho/opencv/build/java"</code></pre></li>
+  <li>Para abrir junto com o plugin, acrescente ao <code>config.properties</code> do item 8.5 e reinicie o Eclipse:
     <pre><code>argusvision.enabled=true
-argusvision.jar=C:/caminho/ArgusVision.jar
+argusvision.jar=C:/Users/IsacA/Argus pde/Fase 11.13 MySQL/ArgusVision/target/ArgusVision.jar
 argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
 </ol>
-<p class="nota">A captura da webcam pelo programa empacotado ainda <b>não foi testada de ponta a ponta</b>. É o assunto de uma próxima etapa.</p>
+<p class="nota">Com essa opção ligada, <b>ativar o plugin liga a webcam</b>. Em outro computador, ajuste os dois caminhos. Os registros ficam em <code>ArgusLogs/argusvision-output.log</code> e na pasta <code>ArgusLogsVision</code>.</p>
 
 <h3>8.7 Como o servidor foi publicado</h3>
-<p>No Render: serviço web em <b>Docker</b>, branch <code>fase-11.12</code> do <code>ArgusServer</code>, região Ohio, a mesma do banco no Neon. Cada envio ao GitHub publica uma versão nova. Variáveis (os valores ficam só no Render):</p>
+<p>No Render: serviço web em <b>Docker</b>, branch <code>fase-11.13</code> do <code>ArgusServer</code>, região Ohio, a mesma do banco no Neon. Cada envio ao GitHub publica uma versão nova. Variáveis (os valores ficam só no Render):</p>
 <table>
   <tr><th>Variável</th><th>Conteúdo</th></tr>
   <tr><td><code>DB_URL</code></td><td><code>jdbc:postgresql://HOST/neondb?sslmode=require</code>, sem usuário, senha nem <code>@</code></td></tr>
@@ -260,6 +273,8 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
   <tr><td>Aluno não aparece na prova certa</td><td>O código digitado no plugin deve ser igual ao do painel.</td></tr>
   <tr><td>"O servidor recusou este computador"</td><td><code>security.clientKey</code> igual a <code>ARGUS_CLIENT_KEY</code>; reinicie o Eclipse.</td></tr>
   <tr><td>Deploy falha no Render</td><td>Procure <code>Caused by</code> no log; quase sempre é a <code>DB_URL</code>.</td></tr>
+  <tr><td>Câmera não abre</td><td>As três linhas <code>argusvision.*</code>, webcam livre de outros programas e <code>argusvision-output.log</code>.</td></tr>
+  <tr><td>Rosto não é detectado</td><td>Iluminação: evitar luz forte atrás do aluno.</td></tr>
   <tr><td>"O professor encerrou a sua prova"</td><td>Usar <b>Liberar retorno</b> no painel.</td></tr>
 </table>
 
@@ -270,7 +285,10 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
   <tr><td>Painel no navegador: alertas fixos, liberação e reconexão</td><td>Funcionando</td></tr>
   <tr><td>Plugin no Eclipse: login, plugins, ferramentas, colagem, instalação, foco, encerramento, bloqueio e liberação</td><td>Funcionando</td></tr>
   <tr><td>Servidor online: plugin, painel, alertas, encerramento com salvamento automático e cópia de texto não salvo</td><td>Funcionando</td></tr>
-  <tr><td>Câmera de ponta a ponta e várias máquinas reais ao mesmo tempo</td><td>Ainda não testados</td></tr>
+  <tr><td>Câmera real: detecção em todas as posições</td><td>Funcionando; piora com luz forte atrás</td></tr>
+  <tr><td>Câmera abrindo junto com o plugin, com o servidor online</td><td>Funcionando</td></tr>
+  <tr><td>Reabrir a câmera pelo painel (10 casos locais com câmera simulada e teste real online)</td><td>Funcionando</td></tr>
+  <tr><td>Realce de contraste em contraluz real, falha física da webcam e várias máquinas ao mesmo tempo</td><td>Ainda não testados</td></tr>
 </table>
 
 <h2 id="limites">10. Limitações e próximos passos</h2>
@@ -282,16 +300,19 @@ argusvision.libraryPath=M:/Trabalho/opencv/build/java/x64</code></pre></li>
   <li>Rodando localmente não há senha: qualquer computador da rede que alcance o servidor pode usar as rotas do professor.</li>
   <li>A chave do computador do aluno fica na máquina dele e não impede que um aluno determinado forje eventos.</li>
   <li>Imagens ocupam muito espaço: um período de testes local chegou a cerca de 850 MB. Por isso, online, grava-se uma imagem por minuto e apaga-se após 24 h (o Neon gratuito tem 0,5 GB).</li>
-  <li>A câmera se encerra se perder contato com o servidor ou se a captura falhar, e não volta sozinha.</li>
+  <li>A câmera se encerra se perder contato com o servidor ou se a captura falhar. Não volta sozinha: o professor a reabre pelo painel.</li>
+  <li>Se o aluno fechar o próprio Eclipse, não há como reabrir a câmera; o painel mostra o plugin sem sinal.</li>
+  <li>Cobrir a lente não para as imagens: aparece como "sem rosto".</li>
+  <li>Internet lenta por mais de 12 s pode gerar um alerta de câmera sem sinal.</li>
   <li>O que acontece com o servidor fora do ar não é reenviado; fica só no registro em <code>ArgusLogs</code>.</li>
   <li>Imagem e dados de alunos são dados pessoais: o uso real pede aviso e consentimento (LGPD).</li>
 </ul>
 
 <h3>Próximos passos</h3>
 <ol>
-  <li>Gerar o ArgusVision e testar a webcam contra o servidor online.</li>
-  <li>Iniciar a câmera automaticamente depois do login no plugin.</li>
-  <li>Tratar falhas da webcam e permitir que o professor mande reabrir a câmera.</li>
+  <li>Testar com vários computadores ao mesmo tempo, como em uma sala real.</li>
+  <li>Preparar a instalação no computador do aluno sem depender de caminhos desta máquina.</li>
+  <li>Redigir o aviso e o termo de consentimento (LGPD).</li>
 </ol>
 
 </main>
