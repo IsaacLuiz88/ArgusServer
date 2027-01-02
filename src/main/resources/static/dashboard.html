@@ -272,6 +272,9 @@
       "SEM_ROSTO": "ATENÇÃO: nenhum rosto na câmera",
       "SEM_WEBCAM": "ATENÇÃO: webcam indisponível",
       "VISION_ENCERRADO": "ATENÇÃO: câmera encerrada",
+      "CAMERA_SEM_SINAL": "ATENÇÃO: câmera sem sinal",
+      "CAMERA_VOLTOU": "Câmera voltou",
+      "CAMERA_REABERTURA": "Professor pediu para reabrir a câmera",
       "IDE_FOCUS_LOST": "Saiu do Eclipse",
       "IDE_FOCUS_GAINED": "Voltou ao Eclipse",
       "PLUGIN_SHUTDOWN": "Plugin encerrado",
@@ -586,7 +589,7 @@
 
     function getMessageClass(event) {
       if (event.type === 'Insercao_Copia_Cola' || event.type === 'security') return 'log-error-neon';
-      if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO'].includes(event.action)) return 'log-warn';
+      if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO', 'CAMERA_SEM_SINAL'].includes(event.action)) return 'log-warn';
       if (event.type === 'plugin_suspect') return 'log-error-neon';
       switch (event.type) {
         case 'vision_frame': return 'log-vision-frame';
@@ -612,6 +615,7 @@
       const btn = card.querySelector('button');
       if (btn) btn.remove();
 
+      card.querySelector('.camera-button')?.remove();
       const status = card.querySelector('.status-type');
       status.textContent = 'PROVA ENCERRADA';
       status.style.color = 'var(--color-red)';
@@ -655,6 +659,29 @@
       return "green";// Plugin vivo e com atividade recente
     }
 
+    function reopenCamera(session, button) {
+      button.disabled = true;
+      fetch(`/api/command/camera/${encodeURIComponent(session)}`, { method: 'POST' })
+        .then(r => { if (!r.ok) alert("Não foi possível reabrir a câmera (HTTP " + r.status + ")"); })
+        .catch(() => alert("Sem conexão com o servidor"))
+        // tempo para a câmera abrir antes de permitir outro pedido
+        .finally(() => setTimeout(() => button.disabled = false, 15000));
+    }
+
+    /** Botão "Reabrir câmera": só com o plugin vivo e a câmera sem enviar nada. */
+    function showCameraButton(card, visible) {
+      let button = card.element.querySelector('.camera-button');
+      if (!button) {
+        button = document.createElement('button');
+        button.className = 'camera-button';
+        button.textContent = 'Reabrir câmera';
+        button.style.cssText = 'display:none; margin-top:10px; background:#f0f000; color:#000; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:bold;';
+        button.onclick = () => reopenCamera(card.element.dataset.session, button);
+        card.element.appendChild(button);
+      }
+      button.style.display = visible ? 'block' : 'none';
+    }
+
     function getVisionStatus(visionDiff) {
       if (visionDiff > 20000) return "red";// Câmera parou de mandar frames
       if (visionDiff > 10000) return "yellow";// Instabilidade no envio
@@ -687,6 +714,7 @@
         // --- Seleção dos Elementos Visuais ---
         const pluginEl = el.querySelector('.plugin-status');
         const visionEl = el.querySelector('.vision-status');
+        showCameraButton(card, visionStatus === 'red' && pluginStatus !== 'red');
         const statusText = el.querySelector('.status-type');
         const indicator = el.querySelector('.indicator');
 

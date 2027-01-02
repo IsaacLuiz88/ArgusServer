@@ -8,31 +8,106 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.scheduling.annotation.Scheduled;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDateTime;
 import java.util.Map;
 
+import com.argus.server.bdmodel.EventEntity;
+import com.argus.server.bdmodel.SessionEntity;
+import com.argus.server.model.Event;
+import com.argus.server.repository.EventRepository;
 import com.argus.server.service.ExamService;
+import com.argus.server.service.LiveStateService;
 import com.argus.server.service.SessionService;
 
 @RestController
 @RequestMapping("/api/command")
 public class CommandController {
 
+    /** Sem imagem por este tempo, com o plugin ativo, a câmera é dada como parada. */
+    private static final long CAMERA_SILENCE_MS = 20_000;
+    /** Tempo para a câmera abrir depois do login, antes de reclamar. */
+    private static final long CAMERA_START_SECONDS = 60;
+
 	private final SimpMessagingTemplate ws;
     private final SessionService sessionService;
     private final CommandSocketHandler commandSocketHandler;
     private final ExamService examService;
+    private final LiveStateService liveState;
+    private final EventRepository events;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     @Autowired
     public CommandController(
             SimpMessagingTemplate ws,
             SessionService sessionService,
             CommandSocketHandler commandSocketHandler,
-            ExamService examService
+            ExamService examService,
+            LiveStateService liveState,
+            EventRepository events
     ) {
+        this.liveState = liveState;
+        this.events = events;
         this.ws = ws;
         this.sessionService = sessionService;
         this.commandSocketHandler = commandSocketHandler;
         this.examService = examService;
+    }
+
+    // O processo da câmera fechado não avisa nada: quem percebe é o silêncio.
+    @Scheduled(initialDelay = 10_000, fixedDelay = 5_000)
+    public void watchCameras() {
+        long now = System.currentTimeMillis();
+        for (SessionEntity session : sessionService.findAllActive()) {
+            LiveStateService.State state = liveState.get(session.getSessionUuid());
+            // sem o plugin não há o que dizer da câmera (o painel já mostra o plugin sem sinal)
+            if (state == null || now - state.lastPlugin > CAMERA_SILENCE_MS) continue;
+
+            boolean silent = state.lastVision == 0
+                    ? session.getStartedAt().isBefore(LocalDateTime.now().minusSeconds(CAMERA_START_SECONDS))
+                    : now - state.lastVision > CAMERA_SILENCE_MS;
+            if (silent != state.cameraLost) {
+                state.cameraLost = silent;
+                record(session, silent ? "CAMERA_SEM_SINAL" : "CAMERA_VOLTOU");
+            }
+        }
+    }
+
+    @PostMapping("/camera/{session}")
+    public String restartCamera(@PathVariable("session") String uuid) {
+        SessionEntity session = sessionService.findByUuid(uuid)
+                .filter(s -> "ACTIVE".equals(s.getStatus()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sessão não está ativa."));
+        if (!commandSocketHandler.sendRestartCamera(uuid)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O plugin do aluno não está conectado.");
+        }
+        record(session, "CAMERA_REABERTURA");
+        return "OK";
+    }
+
+    /** Guarda no histórico da sessão e mostra no painel. */
+    private void record(SessionEntity session, String action) {
+        Event event = new Event();
+        event.setType("camera");
+        event.setAction(action);
+        event.setStudent(session.getStudent().getName());
+        event.setExam(session.getExam().getCode());
+        event.setSession(session.getSessionUuid());
+        event.setTimestamp(System.currentTimeMillis());
+
+        EventEntity entity = new EventEntity();
+        entity.setSession(session);
+        entity.setType(event.getType());
+        entity.setAction(action);
+        entity.setReceivedAt(LocalDateTime.now());
+        try {
+            entity.setRaw(mapper.writeValueAsString(event));
+        } catch (Exception e) {
+            entity.setRaw("{}");
+        }
+        events.save(entity);
+        ws.convertAndSend("/topic/events", event);
     }
 
     @PostMapping("/shutdown/{student}")

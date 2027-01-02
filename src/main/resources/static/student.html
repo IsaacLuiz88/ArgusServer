@@ -162,6 +162,10 @@
 	  style="margin-top:15px; background:red; color:white; padding:10px; border:none; border-radius:6px;">
 	    Encerrar Prova
 	  </button>
+	  <button id="cameraButton" onclick="reopenCamera(currentSession, this)"
+	  style="display:none; margin-top:10px; background:#f0f000; color:#000; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:bold;">
+	    Reabrir câmera
+	  </button>
 	  <button id="releaseButton" onclick="releaseStudent()"
 	  style="display:none; margin-top:15px; background:green; color:white; padding:10px; border:none; border-radius:6px; cursor:pointer;">
 	    Liberar retorno
@@ -209,6 +213,9 @@
       "SEM_ROSTO": "ATENÇÃO: nenhum rosto na câmera",
       "SEM_WEBCAM": "ATENÇÃO: webcam indisponível",
       "VISION_ENCERRADO": "ATENÇÃO: câmera encerrada",
+      "CAMERA_SEM_SINAL": "ATENÇÃO: câmera sem sinal",
+      "CAMERA_VOLTOU": "Câmera voltou",
+      "CAMERA_REABERTURA": "Professor pediu para reabrir a câmera",
       "IDE_FOCUS_LOST": "Saiu do Eclipse",
       "IDE_FOCUS_GAINED": "Voltou ao Eclipse",
       "PLUGIN_SHUTDOWN": "Plugin encerrado",
@@ -227,6 +234,7 @@
     document.getElementById('examName').textContent = exam;
 
 	let sessionActive = true;
+	let currentSession = urlParams.get('session');
 	let examStart = null;
 	let studentStart = null;
 
@@ -268,6 +276,7 @@
         const response = await fetch('/api/dashboard/snapshot');
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const state = (await response.json()).find(s => s.student === student && s.exam === exam);
+        if (state) currentSession = state.session;
         if (state) restoreCard(state);
         else {
           // página aberta ou recarregada depois do encerramento
@@ -431,6 +440,7 @@
 	function showEnded(blocked) {
 	  sessionActive = false;
 	  document.getElementById('shutdownButton').style.display = 'none';
+	  document.getElementById('cameraButton').style.display = 'none';
 	  document.getElementById('releaseButton').style.display = blocked ? 'inline-block' : 'none';
 	  document.getElementById('statusRow').innerHTML = '<span style="color:#ff3131">PROVA ENCERRADA</span>';
 	}
@@ -463,7 +473,7 @@
 
     function getEventClass(event) {
       if (event.type === 'Insercao_Copia_Cola' || event.type === 'security') return 'event-danger';
-      if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO'].includes(event.action)) return 'event-warn';
+      if (['Longa_Inatividade', 'SEM_ROSTO', 'SEM_WEBCAM', 'VISION_ENCERRADO', 'CAMERA_SEM_SINAL'].includes(event.action)) return 'event-warn';
       if (event.type === 'vision_frame') return 'event-vision-frame';
 	  if (event.type === 'Insercao_Copia_Cola' || event.type === 'plugin_suspect') return 'event-danger';
       switch (event.type) {
@@ -504,6 +514,9 @@
         (visionDiff > 20000) ? "red" :
         (visionDiff > 10000 ? "yellow" : "green");
 
+      document.getElementById('cameraButton').style.display =
+        (vStat === 'red' && pStat !== 'red') ? 'inline-block' : 'none';
+
       // 🎨 Renderiza
       const statusRow = document.getElementById('statusRow');
       statusRow.innerHTML = `
@@ -512,6 +525,15 @@
         <span style="color:${getColor(vStat)}">VISION: ${getLabel(vStat)}</span>
       `;
      }, 1000);
+
+	function reopenCamera(session, button) {
+      button.disabled = true;
+      fetch(`/api/command/camera/${encodeURIComponent(session)}`, { method: 'POST' })
+        .then(r => { if (!r.ok) alert("Não foi possível reabrir a câmera (HTTP " + r.status + ")"); })
+        .catch(() => alert("Sem conexão com o servidor"))
+        // tempo para a câmera abrir antes de permitir outro pedido
+        .finally(() => setTimeout(() => button.disabled = false, 15000));
+    }
 
 	function formatTime(ms) {
 	  const totalSec = Math.floor(ms / 1000);

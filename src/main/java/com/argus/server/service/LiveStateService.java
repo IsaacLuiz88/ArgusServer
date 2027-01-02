@@ -15,6 +15,7 @@ public class LiveStateService {
 		public volatile long lastPlugin;
 		public volatile long lastHeartbeat;
 		public volatile long lastVision;
+		public volatile boolean cameraLost;
 		public volatile String lastFrame;
 		public volatile String ip;
 	}

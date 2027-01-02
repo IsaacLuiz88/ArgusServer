@@ -125,6 +125,17 @@ public class CommandSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /** Pede ao plugin que abra o ArgusVision de novo. Falso se o plugin não está conectado. */
+    public boolean sendRestartCamera(String sessionUuid) {
+        WebSocketSession s = sessions.get(sessionUuid);
+        if (s == null || !s.isOpen()) {
+            return false;
+        }
+        sendText(s, "{\"cmd\":\"restart_camera\"}");
+        System.out.println("[WS-COMMAND] reabrir câmera enviado para " + sessionUuid);
+        return true;
+    }
+
     public void sendShutdownAll() {
         sessions.forEach((sessionUuid, s) -> {
             if (s.isOpen()) {
