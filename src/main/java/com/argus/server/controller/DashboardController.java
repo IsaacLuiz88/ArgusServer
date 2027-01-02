@@ -56,7 +56,7 @@ public class DashboardController {
 			card.put("student", s.getStudent().getName());
 			card.put("exam", s.getExam().getCode());
 			card.put("session", s.getSessionUuid());
-			card.put("studentStart", millis(s.getStartedAt()));
+			card.put("studentStart", millis(sessions.timerStart(s)));
 			card.put("examStart", millis(s.getExam().getStartedAt()));
 			// idades (e não horários) para não depender do relógio do navegador
 			card.put("pluginAge", age(now, live == null ? 0 : live.lastPlugin));

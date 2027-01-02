@@ -5,6 +5,7 @@ import com.argus.server.repository.SessionRepository;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -55,6 +56,22 @@ public class SessionService {
 	public SessionEntity findOrCreate(StudentEntity student, ExamEntity exam) {
 		return findActiveSession(student, exam)
                 .orElseGet(() -> create(student, exam));
+	}
+
+	/**
+	 * Início usado no cronômetro do aluno: o início desta sessão recuado pelo tempo que ele já
+	 * fez nesta prova em sessões anteriores (bloqueio seguido de liberação abre sessão nova).
+	 * O intervalo em que ficou fora não conta.
+	 */
+	public LocalDateTime timerStart(SessionEntity session) {
+		Duration before = Duration.ZERO;
+		for (SessionEntity old : repo.findByStudentAndExam_IdAndStatus(
+				session.getStudent(), session.getExam().getId(), "FINISHED")) {
+			if (!old.getId().equals(session.getId()) && old.getStartedAt() != null && old.getEndedAt() != null) {
+				before = before.plus(Duration.between(old.getStartedAt(), old.getEndedAt()));
+			}
+		}
+		return session.getStartedAt().minus(before);
 	}
 
 	public SessionEntity save(SessionEntity session) {
